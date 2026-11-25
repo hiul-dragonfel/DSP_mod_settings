@@ -7,6 +7,6 @@ namespace DSP_Mod_Settings
     {
         public const string GUID = "com.hiul.DSP_mod_settings";
         public const string PluginName = "DSP_mod_settings";
-        public const string VersionString = "0.2.1";
+        public const string VersionString = "0.2.2";
     }
 }

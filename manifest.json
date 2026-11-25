@@ -1,6 +1,6 @@
 {
   "name": "DSP_mod_settings",
-  "version_number": "0.2.1",
+  "version_number": "0.2.2",
   "website_url": "",
   "description": "Adds an 'Installed Mods' tab to the game's options window: every loaded BepInEx plugin with its metadata, and its settings editable in place (restart the game to apply).",
   "dependencies": [

@@ -59,7 +59,6 @@ namespace DSP_Mod_Settings.Integration
         private static Image.Type _buttonImageType = Image.Type.Simple;
         private static Color? _buttonHoverTint;
         private static Color? _buttonPressedTint;
-        private static Color? _buttonTextTint;
         private static int _buttonTextSize;
 
         private static int _fontSize;
@@ -289,7 +288,6 @@ namespace DSP_Mod_Settings.Integration
                 + " button=" + (_buttonTint != null)
                 + " buttonSprite=" + (_buttonSprite != null ? _buttonSprite.name : "none")
                 + " buttonType=" + _buttonImageType
-                + " buttonText=" + (_buttonTextTint != null)
                 + " track=" + (_trackTint != null)
                 + " fill=" + (_fillTint != null)
                 + " handle=" + (_handleTint != null)
@@ -405,13 +403,9 @@ namespace DSP_Mod_Settings.Integration
             }
 
             Text label = source.GetComponentInChildren<Text>(true);
-            if (label != null)
+            if (label != null && label.fontSize > 0)
             {
-                _buttonTextTint = label.color;
-                if (label.fontSize > 0)
-                {
-                    _buttonTextSize = label.fontSize;
-                }
+                _buttonTextSize = label.fontSize;
             }
 
             return _buttonTint != null;
@@ -708,7 +702,9 @@ namespace DSP_Mod_Settings.Integration
             button.colors = colors;
 
             int labelSize = _buttonTextSize > 0 ? _buttonTextSize : FontSize;
-            Label(root, label, 8f, 0f, width - 16f, labelSize, false, _buttonTextTint ?? TextColor);
+            // The label is plain white: the adopted vanilla text tint made the
+            // small nav captions hard to read on the darker button.
+            Label(root, label, 8f, 0f, width - 16f, labelSize, false, Color.white);
 
             if (onClick != null)
             {
