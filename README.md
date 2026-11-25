@@ -51,16 +51,18 @@ dotnet build                                  # Windows defaults
 dotnet build -p:DspGameDir="/path/to/game"    # Linux / custom install
 ```
 
-The build writes a Thunderstore/Gale package to `bin/DSP_mod_settings.zip`,
-laid out exactly like the published DSP packages:
+The build writes a Thunderstore/Gale package to `bin/DSP_mod_settings.zip`:
 
 ```
-BepInEx/plugins/Hiul_Dragonfel-DSP_mod_settings/
-  DSP_mod_settings.dll
-  manifest.json
-  icon.png
-  README.md
+manifest.json
+icon.png
+README.md
+plugins/DSP_mod_settings.dll
 ```
+
+Gale reads the manifest at the zip root and maps `plugins/*` to
+`BepInEx/plugins/<manifest name>/`, so the installed layout is
+`BepInEx/plugins/DSP_mod_settings/`.
 
 ## Install through Gale
 
@@ -73,11 +75,14 @@ the UI. Install the package instead:
 - CLI, with Gale closed:
 
   ```bash
-  gale -g dyson-sphere-program -p hiul -i bin/DSP_mod_settings.zip --no-gui
+  gale -g dyson-sphere-program -p hiul -i bin/DSP_mod_settings.zip
   ```
 
-Remove any hand-copied `BepInEx/plugins/Hiul_Dragonfel-DSP_mod_settings/` first:
-Gale creates hard links and does not override existing files.
+  (`--no-gui` exits before the asynchronous import finishes on 1.17.0, so let
+  the window open; it is safe to close once the mod appears.)
+
+Remove any hand-copied `BepInEx/plugins/DSP_mod_settings/` first: Gale creates
+hard links and does not override existing files.
 
 Do **not** copy the DLL into a Gale-managed profile (the old `PostBuild` did):
 Gale hard-links profile files to its cache, so overwriting the profile copy also

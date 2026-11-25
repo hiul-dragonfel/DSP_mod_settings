@@ -31,11 +31,12 @@
     <ZipName Condition="'$(SolutionName)' != ''">$(SolutionName).zip</ZipName>
     <ZipName Condition="'$(ZipName)' == ''">$(AssemblyName).zip</ZipName>
     <!--
-      Thunderstore/Gale package root: the zip must contain
-      BepInEx/plugins/<Author-Mod>/... exactly like published DSP packages.
+      Thunderstore/Gale package layout: metadata at the zip ROOT (Gale reads
+      manifest.json there) and the DLL under a top-level "plugins/" folder.
+      Gale maps plugins/<file> to BepInEx/plugins/<manifest name>/<file>.
     -->
     <PackageDir>$(ProjectDir)bin/package</PackageDir>
-    <PackagePluginDir>$(PackageDir)/BepInEx/plugins/$(PluginFolderName)</PackagePluginDir>
+    <PackagePluginDir>$(PackageDir)/plugins</PackagePluginDir>
     <!--
       Copying the DLL straight into a Gale-managed profile is unsafe: Gale
       hard-links cache files, so overwriting the profile copy also overwrites
@@ -94,8 +95,8 @@
   </ItemGroup>
 
   <!--
-    Packaging : construit un zip installable par Gale / Thunderstore
-    (BepInEx/plugins/<PluginFolderName>/...) dans bin/.
+    Packaging : construit un zip installable par Gale / Thunderstore.
+    Layout : manifest.json + icon.png + README.md à la racine, DLL sous plugins/.
     Le déploiement direct dans le profil est opt-in (-p:DeployToProfile=true)
     et ne doit pas être utilisé quand Gale gère le mod (hard links).
   -->
@@ -103,8 +104,9 @@
     <RemoveDir Directories="$(PackageDir)" />
     <MakeDir Directories="$(PackagePluginDir)" />
 
-    <Copy SourceFiles="$(TargetPath);$(ProjectDir)manifest.json;$(ProjectDir)README.md;$(ProjectDir)icon.png"
-          DestinationFolder="$(PackagePluginDir)" />
+    <Copy SourceFiles="$(ProjectDir)manifest.json;$(ProjectDir)README.md;$(ProjectDir)icon.png"
+          DestinationFolder="$(PackageDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePluginDir)" />
 
     <Delete Files="$(ProjectDir)bin/$(ZipName)" ContinueOnError="true" />
     <ZipDirectory SourceDirectory="$(PackageDir)"
