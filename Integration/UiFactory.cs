@@ -53,6 +53,15 @@ namespace DSP_Mod_Settings.Integration
         private static Color? _labelTint;
         private static Color? _handleTextTint;
 
+        // Vanilla "APPLY" / "restore" button look, read from the window's own
+        // UIButton rather than from the light tab strip.
+        private static Sprite _buttonSprite;
+        private static Image.Type _buttonImageType = Image.Type.Simple;
+        private static Color? _buttonHoverTint;
+        private static Color? _buttonPressedTint;
+        private static Color? _buttonTextTint;
+        private static int _buttonTextSize;
+
         private static int _fontSize;
         private static int _handleTextSize;
 
@@ -248,9 +257,14 @@ namespace DSP_Mod_Settings.Integration
             }
 
             GameObject tabLine = FindObject("Top Windows/Option Window/tab-line", "Option Window/tab-line");
-            if (tabLine != null)
+            if (!AdoptButtonStyle(FindWindow(page)))
             {
-                Adopt(tabLine.GetComponentInChildren<Image>(true), ref _buttonTint);
+                // Fallback only: the tab strip is light, which is why the nav
+                // buttons looked washed out when it was the sole source.
+                if (tabLine != null)
+                {
+                    Adopt(tabLine.GetComponentInChildren<Image>(true), ref _buttonTint);
+                }
             }
 
             GameObject details = FindObject("Top Windows/Option Window/details", "Option Window/details");
@@ -273,6 +287,9 @@ namespace DSP_Mod_Settings.Integration
                 + " bold=" + (_fontBold != null)
                 + " panel=" + (_panelTint != null)
                 + " button=" + (_buttonTint != null)
+                + " buttonSprite=" + (_buttonSprite != null ? _buttonSprite.name : "none")
+                + " buttonType=" + _buttonImageType
+                + " buttonText=" + (_buttonTextTint != null)
                 + " track=" + (_trackTint != null)
                 + " fill=" + (_fillTint != null)
                 + " handle=" + (_handleTint != null)
@@ -297,6 +314,107 @@ namespace DSP_Mod_Settings.Integration
             {
                 _font = any.font;
             }
+        }
+
+        /// <summary>
+        /// The live options window that owns the page, so the vanilla buttons can
+        /// be used as the style source. The component sits on an ancestor of the
+        /// cloned page; the name lookup is only a fallback.
+        /// </summary>
+        private static UIOptionWindow FindWindow(RectTransform page)
+        {
+            UIOptionWindow window = page == null ? null : page.GetComponentInParent<UIOptionWindow>(true);
+            if (window != null)
+            {
+                return window;
+            }
+
+            GameObject found = FindObject("Top Windows/Option Window", "Option Window");
+            return found == null ? null : found.GetComponent<UIOptionWindow>();
+        }
+
+        /// <summary>
+        /// Reproduces the "APPLY" / "restore settings" look on our own buttons:
+        /// sprite, tint and hover/pressed colours come from the window's UIButton
+        /// transitions, the label from its Text. The window's own UIButton is not
+        /// cloned, only measured, so its tween/sound behaviour stays out of our
+        /// rows.
+        /// </summary>
+        private static bool AdoptButtonStyle(UIOptionWindow window)
+        {
+            if (window == null)
+            {
+                return false;
+            }
+
+            UIButton source = window.applyButton != null
+                ? window.applyButton
+                : window.revertAllButton;
+            if (source == null)
+            {
+                return false;
+            }
+
+            UIButton.Transition[] transitions = source.transitions;
+            if (transitions != null)
+            {
+                for (int i = 0; i < transitions.Length; i++)
+                {
+                    UIButton.Transition transition = transitions[i];
+                    if (transition == null)
+                    {
+                        continue;
+                    }
+
+                    Image image = transition.target as Image;
+                    if (image == null)
+                    {
+                        continue;
+                    }
+
+                    _buttonTint = transition.normalColor.a > 0.001f ? transition.normalColor : image.color;
+                    _buttonSprite = image.sprite;
+                    _buttonImageType = image.type;
+
+                    if (transition.mouseoverColor.a > 0.001f)
+                    {
+                        _buttonHoverTint = transition.mouseoverColor;
+                    }
+
+                    if (transition.pressedColor.a > 0.001f)
+                    {
+                        _buttonPressedTint = transition.pressedColor;
+                    }
+
+                    break;
+                }
+            }
+
+            if (_buttonSprite == null)
+            {
+                Image image = source.GetComponentInChildren<Image>(true);
+                if (image != null)
+                {
+                    _buttonSprite = image.sprite;
+                    _buttonImageType = image.type;
+                    if (_buttonTint == null)
+                    {
+                        _buttonTint = image.color;
+                    }
+                }
+            }
+
+            Text label = source.GetComponentInChildren<Text>(true);
+            if (label != null)
+            {
+                _buttonTextTint = label.color;
+                if (label.fontSize > 0)
+                {
+                    _buttonTextSize = label.fontSize;
+                }
+            }
+
+            return _buttonTint != null;
         }
 
         public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
@@ -566,19 +684,31 @@ namespace DSP_Mod_Settings.Integration
             RectTransform root = Rect(parent, "button", x, y, width, height);
 
             Image background = root.gameObject.AddComponent<Image>();
-            ApplySprite(background, active ? ButtonActiveColor : ButtonColor);
+            if (_buttonSprite != null)
+            {
+                background.sprite = _buttonSprite;
+                background.type = _buttonImageType;
+                background.color = active ? ButtonActiveColor : ButtonColor;
+            }
+            else
+            {
+                ApplySprite(background, active ? ButtonActiveColor : ButtonColor);
+            }
 
             Button button = root.gameObject.AddComponent<Button>();
             button.targetGraphic = background;
             button.transition = Selectable.Transition.ColorTint;
 
+            // ColorTint multiplies the graphic, so the vanilla hover/pressed
+            // colours become ratios over the vanilla normal colour.
             ColorBlock colors = button.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
-            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            colors.highlightedColor = Ratio(_buttonHoverTint, ButtonColor, 1.12f);
+            colors.pressedColor = Ratio(_buttonPressedTint, ButtonColor, 0.82f);
             button.colors = colors;
 
-            Label(root, label, 8f, 0f, width - 16f, FontSize);
+            int labelSize = _buttonTextSize > 0 ? _buttonTextSize : FontSize;
+            Label(root, label, 8f, 0f, width - 16f, labelSize, false, _buttonTextTint ?? TextColor);
 
             if (onClick != null)
             {
@@ -586,6 +716,26 @@ namespace DSP_Mod_Settings.Integration
             }
 
             return button;
+        }
+
+        /// <summary>
+        /// Multiplicative factor that turns <paramref name="baseColor"/> into the
+        /// adopted hover/pressed colour. Falls back to the previous fixed factor
+        /// when the vanilla transition carries no colour.
+        /// </summary>
+        private static Color Ratio(Color? target, Color baseColor, float fallback)
+        {
+            if (!target.HasValue || target.Value.a <= 0.001f)
+            {
+                return new Color(fallback, fallback, fallback, 1f);
+            }
+
+            Color value = target.Value;
+            return new Color(
+                baseColor.r > 0.001f ? Mathf.Clamp01(value.r / baseColor.r) : fallback,
+                baseColor.g > 0.001f ? Mathf.Clamp01(value.g / baseColor.g) : fallback,
+                baseColor.b > 0.001f ? Mathf.Clamp01(value.b / baseColor.b) : fallback,
+                1f);
         }
 
         /// <summary>
