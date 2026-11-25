@@ -1,0 +1,104 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <LangVersion>7.3</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>DSP_mod_settings</AssemblyName>
+    <RootNamespace>DSP_Mod_Settings</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    Machine paths. Every property is overridable from the command line or a
+    local props file, so no Windows-only absolute path is baked into the build.
+
+      dotnet build -p:DspGameDir="/path/to/Dyson Sphere Program"
+  -->
+  <PropertyGroup>
+    <DspGameDir Condition="'$(DspGameDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildProgramFiles32)\Steam\steamapps\common\Dyson Sphere Program</DspGameDir>
+    <DspGameDir Condition="'$(DspGameDir)' == ''">$(HOME)/.steam/steam/steamapps/common/Dyson Sphere Program</DspGameDir>
+
+    <DspBepInExDir Condition="'$(DspBepInExDir)' == '' and '$(OS)' == 'Windows_NT'">C:\Jeux\Gale\mods\dyson-sphere-program\profiles\Default\BepInEx</DspBepInExDir>
+    <!-- Follow the active Gale profile through the game's BepInEx symlink. -->
+    <DspBepInExDir Condition="'$(DspBepInExDir)' == ''">$(DspGameDir)/BepInEx</DspBepInExDir>
+
+    <PluginFolderName>Hiul_Dragonfel-DSP_mod_settings</PluginFolderName>
+    <DspPluginDir Condition="'$(DspPluginDir)' == ''">$(DspBepInExDir)/plugins/$(PluginFolderName)</DspPluginDir>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <modPath Condition="'$(modPath)' == ''">$(DspPluginDir)</modPath>
+    <ZipName Condition="'$(SolutionName)' != ''">$(SolutionName).zip</ZipName>
+    <ZipName Condition="'$(ZipName)' == ''">$(AssemblyName).zip</ZipName>
+    <PluginStagingDir>$(ProjectDir)bin/plugin</PluginStagingDir>
+  </PropertyGroup>
+
+  <!-- net472 builds on non-Windows need the reference assemblies from NuGet. -->
+  <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>$(DspBepInExDir)/core/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx">
+      <HintPath>$(DspBepInExDir)/core/BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!--
+    reference/ holds decompiled game/BepInEx sources used while writing the
+    extraction. It must never be compiled.
+  -->
+  <ItemGroup>
+    <Compile Remove="reference\**\*.cs" />
+    <None Remove="reference\**\*" />
+  </ItemGroup>
+
+  <!-- Packaging et déploiement, sans cmd ni PowerShell. -->
+  <Target Name="PostBuild" AfterTargets="Build" Condition="'$(Designing)' != 'true'">
+    <MakeDir Directories="$(PluginStagingDir)" />
+
+    <Copy SourceFiles="$(ProjectDir)README.md;$(ProjectDir)manifest.json" DestinationFolder="$(PluginStagingDir)" Condition="Exists('$(ProjectDir)README.md')" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginStagingDir)" />
+
+    <Delete Files="$(PluginStagingDir)/$(ZipName)" ContinueOnError="true" />
+    <ZipDirectory SourceDirectory="$(PluginStagingDir)"
+                  DestinationFile="$(ProjectDir)bin/$(ZipName)"
+                  Overwrite="true" />
+    <Move SourceFiles="$(ProjectDir)bin/$(ZipName)"
+          DestinationFiles="$(PluginStagingDir)/$(ZipName)" />
+
+    <MakeDir Directories="$(modPath)" Condition="Exists('$(DspBepInExDir)')" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(modPath)" Condition="Exists('$(modPath)')" />
+  </Target>
+
+</Project>

@@ -1,0 +1,747 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+using static DSP_Mod_Settings.DSP_Mod_Settings_Plugin;
+
+namespace DSP_Mod_Settings.Integration
+{
+    /// <summary>
+    /// Builds the mod's controls from scratch, using the measurements and tints
+    /// taken from the game's own settings page.
+    ///
+    /// The geometry below is not invented: it is the hierarchy dumped by
+    /// <see cref="UiProbe"/> from the vanilla "Video" page, reproduced. In
+    /// particular the game's sliders carry no sprite at all — they are plain
+    /// tinted rectangles — and the current value is a Text child of the handle,
+    /// so it rides the thumb instead of sitting beside it.
+    ///
+    /// Only the font is borrowed as an asset (and only when the built-in lookup
+    /// fails); every other value is either measured or constructed.
+    /// </summary>
+    internal static class UiFactory
+    {
+        // Vanilla metrics, from the probe dump.
+        private const float LabelWidth = 300f;
+        private const float ControlWidth = 280f;
+        private const float ControlHeight = 20f;
+        private const float CheckBoxSize = 20f;
+        private const float HandleWidth = 40f;
+        private const float InputGap = 12f;
+        private const float InputWidth = 100f;
+        private const float InputHeight = 28f;
+
+        // The derived value label continues a row past its numeric field. The
+        // row already lays that field out beyond PageWidth, so this text extends
+        // the same row rather than moving any control (D-23).
+        private const float DerivedLabelX = LabelWidth + ControlWidth + InputGap + InputWidth + InputGap;
+        private const float DerivedLabelWidth = 160f;
+
+        private static Sprite _white;
+        private static Font _font;
+        private static Font _fontBold;
+
+        private static Color? _panelTint;
+        private static Color? _buttonTint;
+        private static Color? _trackTint;
+        private static Color? _fillTint;
+        private static Color? _handleTint;
+        private static Color? _toggleTint;
+        private static Color? _checkTint;
+        private static Color? _labelTint;
+        private static Color? _handleTextTint;
+
+        private static int _fontSize;
+        private static int _handleTextSize;
+
+        public static Color PanelColor
+        {
+            get { return _panelTint ?? new Color(0.07f, 0.09f, 0.11f, 0.75f); }
+        }
+
+        public static Color TrackColor
+        {
+            get { return _trackTint ?? new Color(0f, 0f, 0f, 0.43f); }
+        }
+
+        public static Color FillColor
+        {
+            get { return _fillTint ?? new Color(0f, 0f, 0f, 0.43f); }
+        }
+
+        public static Color HandleColor
+        {
+            get { return _handleTint ?? new Color(0.13f, 0.18f, 0.21f, 1f); }
+        }
+
+        public static Color TextColor
+        {
+            get { return _labelTint ?? new Color(1f, 1f, 1f, 0.78f); }
+        }
+
+        public static Color MutedColor
+        {
+            get
+            {
+                Color text = TextColor;
+                return new Color(text.r * 0.72f, text.g * 0.72f, text.b * 0.72f, text.a);
+            }
+        }
+
+        public static Color HandleTextColor
+        {
+            get { return _handleTextTint ?? new Color(1f, 1f, 1f, 0.62f); }
+        }
+
+        public static Color ButtonColor
+        {
+            get { return _buttonTint ?? new Color(0.20f, 0.22f, 0.26f, 1f); }
+        }
+
+        public static Color ButtonActiveColor
+        {
+            get
+            {
+                Color button = ButtonColor;
+                return new Color(
+                    Math.Min(1f, button.r * 1.45f),
+                    Math.Min(1f, button.g * 1.45f),
+                    Math.Min(1f, button.b * 1.45f),
+                    button.a);
+            }
+        }
+
+        public static Color ToggleColor
+        {
+            get { return _toggleTint ?? new Color(1f, 1f, 1f, 0.45f); }
+        }
+
+        public static Color CheckColor
+        {
+            get { return _checkTint ?? new Color(1f, 1f, 1f, 1f); }
+        }
+
+        public static int FontSize
+        {
+            get { return _fontSize > 0 ? _fontSize : 18; }
+        }
+
+        public static int HandleTextSize
+        {
+            get { return _handleTextSize > 0 ? _handleTextSize : 13; }
+        }
+
+        /// <summary>Row pitch of the vanilla pages: 40 px, no gap.</summary>
+        public const float RowHeight = 40f;
+
+        public const float ToggleRowHeight = 40f;
+
+        public const float HeaderHeight = 40f;
+
+        public static bool IsReady
+        {
+            get { return White != null && Font != null; }
+        }
+
+        private static Sprite White
+        {
+            get
+            {
+                if (_white == null)
+                {
+                    Texture2D texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                    texture.SetPixel(0, 0, Color.white);
+                    texture.Apply();
+                    _white = Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f));
+                }
+
+                return _white;
+            }
+        }
+
+        private static Font Font
+        {
+            get
+            {
+                if (_font == null)
+                {
+                    _font = LoadBuiltinFont();
+                }
+
+                return _font;
+            }
+        }
+
+        private static Font BoldFont
+        {
+            get { return _fontBold != null ? _fontBold : Font; }
+        }
+
+        /// <summary>
+        /// Borrows the game's font, tints and any sprite it does use. Runs while
+        /// the cloned page still holds the vanilla controls.
+        ///
+        /// A vanilla slider has no sprite at all: the visuals are plain Images
+        /// tinted by colour, so a sprite is optional here and the tint is what
+        /// matters. Testing only for a sprite is what made every slider fall back
+        /// to the mod's own palette.
+        /// </summary>
+        public static void AdoptTheme(RectTransform page)
+        {
+            if (page == null)
+            {
+                return;
+            }
+
+            Transform[] roots = BuildRoots(page);
+
+            Text sampleText = FindIn<Text>(roots);
+            if (sampleText != null)
+            {
+                if (_font == null)
+                {
+                    _font = sampleText.font;
+                }
+
+                _labelTint = sampleText.color;
+                if (sampleText.fontSize > 0)
+                {
+                    _fontSize = sampleText.fontSize;
+                }
+            }
+
+            Slider sampleSlider = FindIn<Slider>(roots);
+            if (sampleSlider != null)
+            {
+                // Background (Image) / Fill Area > Fill / Handle Slide Area > Handle.
+                Adopt(sampleSlider.GetComponentInChildren<Image>(true), ref _trackTint);
+
+                if (sampleSlider.fillRect != null)
+                {
+                    Adopt(sampleSlider.fillRect.GetComponentInChildren<Image>(true), ref _fillTint);
+                }
+
+                if (sampleSlider.handleRect != null)
+                {
+                    Adopt(sampleSlider.handleRect.GetComponentInChildren<Image>(true), ref _handleTint);
+
+                    Text handleText = sampleSlider.handleRect.GetComponentInChildren<Text>(true);
+                    if (handleText != null)
+                    {
+                        _handleTextTint = handleText.color;
+                        _fontBold = handleText.font;
+                        if (handleText.fontSize > 0)
+                        {
+                            _handleTextSize = handleText.fontSize;
+                        }
+                    }
+                }
+            }
+
+            Toggle sampleToggle = FindIn<Toggle>(roots);
+            if (sampleToggle != null)
+            {
+                Adopt(sampleToggle.targetGraphic as Image, ref _toggleTint);
+                Adopt(sampleToggle.graphic as Image, ref _checkTint);
+            }
+
+            GameObject tabLine = FindObject("Top Windows/Option Window/tab-line", "Option Window/tab-line");
+            if (tabLine != null)
+            {
+                Adopt(tabLine.GetComponentInChildren<Image>(true), ref _buttonTint);
+            }
+
+            GameObject details = FindObject("Top Windows/Option Window/details", "Option Window/details");
+            if (details != null)
+            {
+                Adopt(details.GetComponent<Image>(), ref _panelTint);
+                Adopt(details.GetComponentInChildren<Image>(true), ref _panelTint);
+            }
+
+            if (_panelTint == null)
+            {
+                GameObject window = FindObject("Top Windows/Option Window", "Option Window");
+                if (window != null)
+                {
+                    Adopt(window.GetComponent<Image>(), ref _panelTint);
+                }
+            }
+
+            Log.LogInfo("[ModSettings] options theme: font=" + (_font != null)
+                + " bold=" + (_fontBold != null)
+                + " panel=" + (_panelTint != null)
+                + " button=" + (_buttonTint != null)
+                + " track=" + (_trackTint != null)
+                + " fill=" + (_fillTint != null)
+                + " handle=" + (_handleTint != null)
+                + " handleText=" + (_handleTextTint != null)
+                + " toggle=" + (_toggleTint != null)
+                + " labelSize=" + FontSize
+                + " handleSize=" + HandleTextSize);
+        }
+
+        /// <summary>
+        /// Last resort: borrow a font from a Text the window already rendered.
+        /// </summary>
+        public static void AdoptFontFrom(RectTransform page)
+        {
+            if (_font != null || page == null)
+            {
+                return;
+            }
+
+            Text any = page.GetComponentInChildren<Text>(true);
+            if (any != null)
+            {
+                _font = any.font;
+            }
+        }
+
+        public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
+        {
+            RectTransform rect = Rect(parent, name, x, y, width, height);
+            if (background)
+            {
+                Image image = rect.gameObject.AddComponent<Image>();
+                ApplySprite(image, PanelColor);
+                image.raycastTarget = false;
+            }
+
+            return rect;
+        }
+
+        public static Text Label(Transform parent, string text, float x, float y, float width, int size = 0, bool bold = false, Color? color = null)
+        {
+            int resolved = size > 0 ? size : FontSize;
+            RectTransform rect = Rect(parent, "label", x, y, width, resolved + 12f);
+
+            Text label = rect.gameObject.AddComponent<Text>();
+            label.font = bold ? BoldFont : Font;
+            label.fontSize = resolved;
+            label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            label.color = color ?? TextColor;
+            label.text = text;
+            label.alignment = TextAnchor.MiddleLeft;
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.raycastTarget = false;
+
+            return label;
+        }
+
+        /// <summary>
+        /// A numeric row in the game's own layout: label on the left, slider at
+        /// x=300, and the value written inside the handle so it follows the thumb.
+        /// </summary>
+        public static Slider SliderRow(Transform parent, string label, float x, float y, float rowWidth, float min, float max, float value, UnityAction<float> onChanged, out Text valueText, out InputField input, out Text derivedText)
+        {
+            Label(parent, label, x, y, LabelWidth - 10f, FontSize);
+
+            Slider slider = Slider(parent, "slider", x + LabelWidth, y + 10f, ControlWidth, ControlHeight, null);
+
+            // Range and value first, listener last: assigning the value fires
+            // onValueChanged, which at build time would write the entry back and
+            // emit a phantom change line (and a float round-trip).
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.value = value;
+
+            if (onChanged != null)
+            {
+                slider.onValueChanged.AddListener(onChanged);
+            }
+
+            valueText = HandleText(slider.handleRect, value);
+
+            input = NumericField(parent, "input", x + LabelWidth + ControlWidth + InputGap, y + 6f, InputWidth, InputHeight, value, null);
+
+            derivedText = Label(parent, string.Empty, x + DerivedLabelX, y + 10f, DerivedLabelWidth, FontSize - 2);
+
+            return slider;
+        }
+
+        /// <summary>
+        /// A single-line numeric field. Unity's InputField needs a Text component
+        /// and nothing else; the caret is optional and is left out rather than
+        /// assembled through private fields.
+        /// </summary>
+        public static InputField NumericField(Transform parent, string name, float x, float y, float width, float height, float value, UnityAction<string> onEndEdit)
+        {
+            RectTransform root = Rect(parent, name, x, y, width, height);
+
+            Image background = root.gameObject.AddComponent<Image>();
+            ApplySprite(background, new Color(0f, 0f, 0f, 0.43f));
+            background.raycastTarget = true;
+
+            RectTransform textRect = Rect(root, "Text", 0f, 0f, 0f, 0f);
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(8f, 0f);
+            textRect.offsetMax = new Vector2(-8f, 0f);
+
+            Text text = textRect.gameObject.AddComponent<Text>();
+            text.font = Font;
+            text.fontSize = FontSize - 2;
+            text.color = TextColor;
+            text.alignment = TextAnchor.MiddleLeft;
+            text.supportRichText = false;
+            text.raycastTarget = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+
+            InputField field = root.gameObject.AddComponent<InputField>();
+            field.textComponent = text;
+            field.contentType = InputField.ContentType.Standard;
+            field.lineType = InputField.LineType.SingleLine;
+            field.characterLimit = 0;
+            field.customCaretColor = true;
+            field.caretColor = TextColor;
+            field.text = FormatValue(value);
+
+            if (onEndEdit != null)
+            {
+                field.onEndEdit.AddListener(onEndEdit);
+            }
+
+            return field;
+        }
+
+        /// <summary>
+        /// The value, drawn inside the handle exactly like the game's percentage
+        /// labels: 13 px, 62% white, centred on the thumb.
+        /// </summary>
+        private static Text HandleText(RectTransform handle, float value)
+        {
+            if (handle == null)
+            {
+                return null;
+            }
+
+            RectTransform rect = Rect(handle, "value", 0f, 0f, HandleWidth, ControlHeight);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            Text text = rect.gameObject.AddComponent<Text>();
+            text.font = BoldFont;
+            text.fontSize = HandleTextSize;
+            text.color = HandleTextColor;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.raycastTarget = false;
+            text.text = FormatValue(value);
+
+            return text;
+        }
+
+        /// <summary>
+        /// The slider exactly as the game builds it: a 20 px bar, a background band
+        /// occupying the middle half of that height, a fill area inset 10 px each
+        /// side, a 40 px handle spanning the full height, and the value inside it.
+        /// </summary>
+        public static Slider Slider(Transform parent, string name, float x, float y, float width, float height, UnityAction<float> onChanged)
+        {
+            RectTransform root = Rect(parent, name, x, y, width, height);
+
+            RectTransform background = Rect(root, "Background", 0f, 0f, 0f, 0f);
+            background.anchorMin = new Vector2(0f, 0.25f);
+            background.anchorMax = new Vector2(1f, 0.75f);
+            background.pivot = new Vector2(0.5f, 0.5f);
+            background.anchoredPosition = Vector2.zero;
+            background.sizeDelta = Vector2.zero;
+
+            Image backgroundImage = background.gameObject.AddComponent<Image>();
+            ApplySprite(backgroundImage, TrackColor);
+            backgroundImage.raycastTarget = true;
+
+            RectTransform fillArea = Rect(root, "Fill Area", 0f, 0f, 0f, 0f);
+            fillArea.anchorMin = new Vector2(0f, 0.25f);
+            fillArea.anchorMax = new Vector2(1f, 0.75f);
+            fillArea.pivot = new Vector2(0.5f, 0.5f);
+            fillArea.anchoredPosition = new Vector2(-5f, 0f);
+            fillArea.sizeDelta = new Vector2(-20f, 0f);
+
+            RectTransform fill = Rect(fillArea, "Fill", 0f, 0f, 10f, 0f);
+            fill.anchorMin = new Vector2(0f, 0f);
+            fill.anchorMax = new Vector2(0.5f, 1f);
+            fill.pivot = new Vector2(0.5f, 0.5f);
+            fill.anchoredPosition = Vector2.zero;
+            fill.sizeDelta = new Vector2(10f, 0f);
+
+            Image fillImage = fill.gameObject.AddComponent<Image>();
+            ApplySprite(fillImage, FillColor);
+            fillImage.raycastTarget = true;
+
+            RectTransform handleArea = Rect(root, "Handle Slide Area", 0f, 0f, 0f, 0f);
+            handleArea.anchorMin = Vector2.zero;
+            handleArea.anchorMax = Vector2.one;
+            handleArea.pivot = new Vector2(0.5f, 0.5f);
+            handleArea.anchoredPosition = Vector2.zero;
+            handleArea.sizeDelta = new Vector2(-HandleWidth, 0f);
+
+            RectTransform handle = Rect(handleArea, "Handle", 0f, 0f, HandleWidth, 0f);
+            handle.anchorMin = new Vector2(0.5f, 0f);
+            handle.anchorMax = new Vector2(0.5f, 1f);
+            handle.pivot = new Vector2(0.5f, 0.5f);
+            handle.anchoredPosition = Vector2.zero;
+            handle.sizeDelta = new Vector2(HandleWidth, 0f);
+
+            Image handleImage = handle.gameObject.AddComponent<Image>();
+            ApplySprite(handleImage, HandleColor);
+            handleImage.raycastTarget = true;
+
+            Slider slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = handleImage;
+            slider.direction = UnityEngine.UI.Slider.Direction.LeftToRight;
+            slider.transition = Selectable.Transition.None;
+            slider.wholeNumbers = false;
+
+            return slider;
+        }
+
+        /// <summary>
+        /// A boolean row in the game's layout: label on the left, a 40x40 checkbox
+        /// at the control column.
+        /// </summary>
+        public static Toggle ToggleRow(Transform parent, string label, float x, float y, float rowWidth, bool value, UnityAction<bool> onChanged)
+        {
+            Label(parent, label, x, y, LabelWidth - 10f, FontSize);
+
+            RectTransform root = Rect(parent, "CheckBox", x + LabelWidth, y + 10f, CheckBoxSize, CheckBoxSize);
+
+            Image background = root.gameObject.AddComponent<Image>();
+            ApplySprite(background, ToggleColor);
+            background.raycastTarget = true;
+
+            RectTransform checkmark = Rect(root, "Checkmark", 0f, 0f, 0f, 0f);
+            checkmark.anchorMin = new Vector2(0.5f, 0.5f);
+            checkmark.anchorMax = new Vector2(0.5f, 0.5f);
+            checkmark.pivot = new Vector2(0.5f, 0.5f);
+            checkmark.anchoredPosition = Vector2.zero;
+            checkmark.sizeDelta = new Vector2(CheckBoxSize - 8f, CheckBoxSize - 8f);
+
+            Image check = checkmark.gameObject.AddComponent<Image>();
+            ApplySprite(check, CheckColor);
+            check.raycastTarget = false;
+
+            Toggle toggle = root.gameObject.AddComponent<Toggle>();
+            toggle.targetGraphic = background;
+            toggle.graphic = check;
+            toggle.transition = Selectable.Transition.None;
+            toggle.isOn = value;
+
+            if (onChanged != null)
+            {
+                toggle.onValueChanged.AddListener(onChanged);
+            }
+
+            return toggle;
+        }
+
+        public static Button Button(Transform parent, string label, float x, float y, float width, float height, UnityAction onClick, bool active = false)
+        {
+            RectTransform root = Rect(parent, "button", x, y, width, height);
+
+            Image background = root.gameObject.AddComponent<Image>();
+            ApplySprite(background, active ? ButtonActiveColor : ButtonColor);
+
+            Button button = root.gameObject.AddComponent<Button>();
+            button.targetGraphic = background;
+            button.transition = Selectable.Transition.ColorTint;
+
+            ColorBlock colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+            colors.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            button.colors = colors;
+
+            Label(root, label, 8f, 0f, width - 16f, FontSize);
+
+            if (onClick != null)
+            {
+                button.onClick.AddListener(onClick);
+            }
+
+            return button;
+        }
+
+        /// <summary>
+        /// A vertical scroll view with a masked viewport and a top-anchored
+        /// content rect the caller sizes to its own height.
+        /// </summary>
+        public static ScrollRect ScrollView(Transform parent, string name, float x, float y, float width, float height, out RectTransform content)
+        {
+            RectTransform root = Rect(parent, name, x, y, width, height);
+
+            RectTransform viewport = Rect(root, "viewport", 0f, 0f, width, height);
+            viewport.anchorMin = Vector2.zero;
+            viewport.anchorMax = Vector2.one;
+            viewport.pivot = new Vector2(0f, 1f);
+            viewport.offsetMin = Vector2.zero;
+            viewport.offsetMax = Vector2.zero;
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            // A raycast target is what lets the drag start; transparent enough to
+            // be invisible.
+            Image catcher = viewport.gameObject.AddComponent<Image>();
+            catcher.sprite = White;
+            catcher.color = new Color(0f, 0f, 0f, 0.001f);
+            catcher.raycastTarget = true;
+
+            content = Rect(viewport, "content", 0f, 0f, width, height);
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = new Vector2(0f, height);
+
+            ScrollRect scroll = root.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 30f;
+            scroll.inertia = false;
+
+            return scroll;
+        }
+
+        public static Image SolidImage(Transform parent, string name, float x, float y, float width, float height, Color color)
+        {
+            RectTransform rect = Rect(parent, name, x, y, width, height);
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            ApplySprite(image, color);
+            image.raycastTarget = false;
+
+            return image;
+        }
+
+        private static Transform[] BuildRoots(RectTransform page)
+        {
+            List<Transform> roots = new List<Transform>();
+            roots.Add(page);
+
+            string[] paths =
+            {
+                "Top Windows/Option Window/details",
+                "Option Window/details",
+                "Top Windows/Option Window",
+                "Option Window"
+            };
+
+            for (int i = 0; i < paths.Length; i++)
+            {
+                GameObject found = FindObject(paths[i]);
+                if (found != null && found.transform != page)
+                {
+                    roots.Add(found.transform);
+                }
+            }
+
+            return roots.ToArray();
+        }
+
+        private static GameObject FindObject(params string[] paths)
+        {
+            for (int i = 0; i < paths.Length; i++)
+            {
+                GameObject found = GameObject.Find(paths[i]);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private static T FindIn<T>(Transform[] roots) where T : Component
+        {
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                {
+                    continue;
+                }
+
+                T found = roots[i].GetComponentInChildren<T>(true);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Takes the tint from any Image; the sprite is only recorded when the game
+        /// actually uses one. A vanilla slider uses none, so requiring a sprite here
+        /// discarded every colour it had.
+        /// </summary>
+        private static void Adopt(Image source, ref Color? tint)
+        {
+            if (source == null)
+            {
+                return;
+            }
+
+            tint = source.color;
+        }
+
+        private static void ApplySprite(Image image, Color color)
+        {
+            image.sprite = White;
+            image.type = Image.Type.Simple;
+            image.color = color;
+        }
+
+        private static RectTransform Rect(Transform parent, string name, float x, float y, float width, float height)
+        {
+            GameObject go = new GameObject(name);
+            RectTransform rect = go.AddComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = new Vector2(0f, 1f);
+            rect.anchorMax = new Vector2(0f, 1f);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.sizeDelta = new Vector2(width, height);
+            return rect;
+        }
+
+        private static string FormatValue(float value)
+        {
+            return value.ToString("0.0##", System.Globalization.CultureInfo.CurrentCulture);
+        }
+
+        private static Font LoadBuiltinFont()
+        {
+            string[] candidates = { "LegacyRuntime.ttf", "Arial.ttf" };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                try
+                {
+                    Font font = Resources.GetBuiltinResource<Font>(candidates[i]);
+                    if (font != null)
+                    {
+                        return font;
+                    }
+                }
+                catch (Exception)
+                {
+                    // The asset name differs between Unity versions; try the next.
+                }
+            }
+
+            return null;
+        }
+    }
+}
