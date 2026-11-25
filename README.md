@@ -6,10 +6,12 @@ right pane shows, for the selected mod:
 
 - name, GUID, version and assembly file;
 - every setting the mod registered in its BepInEx config file, grouped by
-  section, with its current serialized value.
+  section, **editable in place** (checkbox, slider + field, value cycle, or
+  text field depending on the declared type).
 
-The page is **read-only**: other mods usually read their config once at startup,
-so editing the value here would silently not apply.
+A fixed banner above the list states that changes are written to the `.cfg`
+immediately but need a **game restart** to take effect — most mods read their
+config once at startup.
 
 ## Origin
 
@@ -23,7 +25,7 @@ adds a tab to the game's options window:
 | `Integration/UiFactory.cs` | `Integration/UiFactory.cs` (minus `FormatDerived`, which depended on the SCT settings registry) |
 | `Integration/ModOptionsRegistry.cs` | `Integration/ModOptionsRegistry.cs` (hard-coded single page replaced by `LoadInstalledMods()`) |
 | `Utils/UiProbe.cs` | `Integration/UiProbe.cs` (writes to the BepInEx logger instead of SCT's `ModLog`) |
-| `Integration/InstalledModsPage.cs` | new — renders one mod's metadata and config entries |
+| `Integration/InstalledModsPage.cs` | new — renders one mod's metadata and its editable config entries |
 
 Note that `UxAssistBridge`, `SctOptionsPage`, `Settings/*` and `Runtime/*` from
 the source project are deliberately **not** extracted: they implement the SCT

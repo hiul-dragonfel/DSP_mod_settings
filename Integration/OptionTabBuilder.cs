@@ -28,6 +28,12 @@ namespace DSP_Mod_Settings.Integration
         private const float NavRowHeight = 32f;
         private const float NavRowGap = 4f;
         private const float Padding = 8f;
+        // One fixed line above the scroll view: the .cfg is written at once, but
+        // most mods only read it at startup.
+        private const float BannerHeight = 26f;
+        private const string BannerText = "Changes are saved to the .cfg files - restart the game to apply them.";
+
+        private static readonly Color BannerColor = new Color(1f, 0.80f, 0.42f, 1f);
 
         private static RectTransform _scrollContent;
         private static RectTransform _navPanel;
@@ -68,7 +74,9 @@ namespace DSP_Mod_Settings.Integration
             _navPanel = UiFactory.Panel(page, "modsettings-nav", 0f, Top, LeftWidth, height - Top * 2f, true);
 
             float scrollWidth = width - LeftWidth - Gutter - Top;
-            UiFactory.ScrollView(page, "modsettings-scroll", LeftWidth + Gutter, Top, scrollWidth, height - Top * 2f, out _scrollContent);
+            float scrollTop = Top + BannerHeight;
+            UiFactory.Label(page, BannerText, LeftWidth + Gutter, Top - 2f, scrollWidth, 15, false, BannerColor);
+            UiFactory.ScrollView(page, "modsettings-scroll", LeftWidth + Gutter, scrollTop, scrollWidth, height - scrollTop - Top, out _scrollContent);
 
             float y = Padding;
             foreach (ModOptionsRegistry.ModPage mod in ModOptionsRegistry.All)

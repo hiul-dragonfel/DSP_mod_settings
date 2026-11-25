@@ -369,6 +369,15 @@ namespace DSP_Mod_Settings.Integration
         /// </summary>
         public static InputField NumericField(Transform parent, string name, float x, float y, float width, float height, float value, UnityAction<string> onEndEdit)
         {
+            return TextField(parent, name, x, y, width, height, FormatValue(value), onEndEdit);
+        }
+
+        /// <summary>
+        /// A single-line free-text field, same chrome as the numeric one. Used for
+        /// settings whose type has no dedicated widget (strings, Vector2, ...).
+        /// </summary>
+        public static InputField TextField(Transform parent, string name, float x, float y, float width, float height, string value, UnityAction<string> onEndEdit = null)
+        {
             RectTransform root = Rect(parent, name, x, y, width, height);
 
             Image background = root.gameObject.AddComponent<Image>();
@@ -398,7 +407,7 @@ namespace DSP_Mod_Settings.Integration
             field.characterLimit = 0;
             field.customCaretColor = true;
             field.caretColor = TextColor;
-            field.text = FormatValue(value);
+            field.text = value ?? string.Empty;
 
             if (onEndEdit != null)
             {
@@ -512,8 +521,16 @@ namespace DSP_Mod_Settings.Integration
         public static Toggle ToggleRow(Transform parent, string label, float x, float y, float rowWidth, bool value, UnityAction<bool> onChanged)
         {
             Label(parent, label, x, y, LabelWidth - 10f, FontSize);
+            return CheckBox(parent, x + LabelWidth, y + 10f, value, onChanged);
+        }
 
-            RectTransform root = Rect(parent, "CheckBox", x + LabelWidth, y + 10f, CheckBoxSize, CheckBoxSize);
+        /// <summary>
+        /// A bare checkbox at an absolute position, for rows whose label is drawn
+        /// by the caller instead of by <see cref="ToggleRow"/>.
+        /// </summary>
+        public static Toggle CheckBox(Transform parent, float x, float y, bool value, UnityAction<bool> onChanged)
+        {
+            RectTransform root = Rect(parent, "CheckBox", x, y, CheckBoxSize, CheckBoxSize);
 
             Image background = root.gameObject.AddComponent<Image>();
             ApplySprite(background, ToggleColor);

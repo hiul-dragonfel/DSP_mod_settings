@@ -1,31 +1,45 @@
 using BepInEx;
 using BepInEx.Configuration;
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Reflection;
 using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
 using static DSP_Mod_Settings.DSP_Mod_Settings_Plugin;
 
 namespace DSP_Mod_Settings.Integration
 {
     /// <summary>
     /// One installed mod's page: identity, assembly, then every setting the mod
-    /// registered in its BepInEx config file, grouped by section.
+    /// registered in its BepInEx config file, grouped by section and editable.
     ///
-    /// Read-only on purpose. Writing another mod's ConfigEntry may not apply live
-    /// (most mods read the value once at startup and cache it), so the page
-    /// reports what is configured instead of pretending to change it.
+    /// Writing goes straight through <see cref="ConfigEntryBase.BoxedValue"/> (or
+    /// SetSerializedValue for exotic types), so BepInEx persists the value and
+    /// fires SettingChanged for that mod. Most mods read their config once at
+    /// startup, hence the "restart" banner in the tab: a restart is what actually
+    /// makes the new value take effect.
     /// </summary>
     internal static class InstalledModsPage
     {
         private const float PageWidth = 760f;
         private const float TitleHeight = 36f;
-        private const float RowHeight = 22f;
+        private const float RowHeight = 30f;
+        private const float SliderRowHeight = 40f;
         private const float SectionHeight = 28f;
-        private const float LabelWidth = 280f;
-        private const float ValueX = 290f;
-        private const float ValueWidth = 470f;
+        private const float LabelWidth = 250f;
+        private const float ControlX = 264f;
+        private const float ControlWidth = 210f;
+        private const float FieldWidth = 96f;
+        private const float TextFieldWidth = 320f;
         private const int MaxValueChars = 160;
+
+        // Guards the programmatic control writes (slider <-> field sync) from
+        // feeding back into the config entry.
+        private static bool _syncing;
 
         public static float Build(RectTransform parent, PluginInfo info)
         {
@@ -72,7 +86,7 @@ namespace DSP_Mod_Settings.Integration
                     y += SectionHeight - 4f;
                 }
 
-                y = KeyRow(parent, entry.Key.Key, entry.Value, y);
+                y = EntryRow(parent, entry.Key.Key, entry.Value, y);
             }
 
             return y;
@@ -129,16 +143,467 @@ namespace DSP_Mod_Settings.Integration
 
         private static float InfoRow(RectTransform parent, string label, string value, float y)
         {
-            UiFactory.Label(parent, label, 0f, y, LabelWidth, 15, false, UiFactory.MutedColor);
-            UiFactory.Label(parent, value ?? string.Empty, ValueX, y, ValueWidth, 15, false, UiFactory.TextColor);
+            UiFactory.Label(parent, label, 0f, y, 120f, 15, false, UiFactory.MutedColor);
+            UiFactory.Label(parent, value ?? string.Empty, 130f, y, PageWidth - 130f, 15, false, UiFactory.TextColor);
             return y + RowHeight;
         }
 
-        private static float KeyRow(RectTransform parent, string key, ConfigEntryBase entry, float y)
+        /// <summary>Picks the editor for the entry's declared type.</summary>
+        private static float EntryRow(RectTransform parent, string key, ConfigEntryBase entry, float y)
         {
-            UiFactory.Label(parent, key, 16f, y, LabelWidth, 15, false, UiFactory.MutedColor);
-            UiFactory.Label(parent, FormatValue(entry), ValueX, y, ValueWidth, 15, false, UiFactory.TextColor);
+            Type type = entry.SettingType;
+
+            if (type == typeof(bool))
+            {
+                return BoolRow(parent, key, entry, y);
+            }
+
+            if (IsNumeric(type))
+            {
+                float min;
+                float max;
+                if (TryGetRange(entry, out min, out max))
+                {
+                    return RangedRow(parent, key, entry, min, max, y);
+                }
+
+                return NumberRow(parent, key, entry, y);
+            }
+
+            List<object> options = GetOptions(entry);
+            if (options.Count > 0)
+            {
+                return CycleRow(parent, key, entry, options, y);
+            }
+
+            return TextRow(parent, key, entry, y);
+        }
+
+        private static float BoolRow(Transform parent, string key, ConfigEntryBase entry, float y)
+        {
+            UiFactory.Label(parent, key, 16f, y + 4f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            UiFactory.CheckBox(parent, ControlX + 4f, y + 5f,
+                entry.BoxedValue is bool && (bool)entry.BoxedValue,
+                delegate (bool value) { Write(entry, value); });
+
             return y + RowHeight;
+        }
+
+        /// <summary>Integer/number bounded by an AcceptableValueRange: slider + field.</summary>
+        private static float RangedRow(Transform parent, string key, ConfigEntryBase entry, float min, float max, float y)
+        {
+            if (max <= min)
+            {
+                max = min + 1f;
+            }
+
+            float current = ToSingle(entry.BoxedValue);
+            float clamped = current < min ? min : (current > max ? max : current);
+
+            UiFactory.Label(parent, key, 16f, y + 9f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            Slider slider = UiFactory.Slider(parent, "slider", ControlX, y + 9f, ControlWidth, 20f, null);
+            slider.wholeNumbers = IsIntegral(entry.SettingType);
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.value = clamped;
+
+            InputField field = UiFactory.NumericField(parent,
+                "input", ControlX + ControlWidth + 12f, y + 5f, FieldWidth, 28f, clamped, null);
+
+            Slider capturedSlider = slider;
+            InputField capturedField = field;
+
+            slider.onValueChanged.AddListener((UnityAction<float>)delegate (float raw)
+            {
+                if (_syncing)
+                {
+                    return;
+                }
+
+                float applied = WriteNumber(entry, raw, min, max);
+                ShowNumber(capturedField, applied);
+            });
+
+            field.onEndEdit.AddListener((UnityAction<string>)delegate (string text)
+            {
+                if (_syncing)
+                {
+                    return;
+                }
+
+                double parsed;
+                if (!TryParse(text, out parsed))
+                {
+                    Log.LogWarning("[ModSettings] rejected " + entry.Definition.Key + ": '" + text + "'");
+                    ShowNumber(capturedField, ToSingle(entry.BoxedValue));
+                    return;
+                }
+
+                float applied = WriteNumber(entry, (float)parsed, min, max);
+                ShowNumber(capturedField, applied);
+                ShowSlider(capturedSlider, applied);
+            });
+
+            return y + SliderRowHeight;
+        }
+
+        /// <summary>Number with no declared range: a plain field, no slider.</summary>
+        private static float NumberRow(Transform parent, string key, ConfigEntryBase entry, float y)
+        {
+            UiFactory.Label(parent, key, 16f, y + 4f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            float current = ToSingle(entry.BoxedValue);
+            InputField field = UiFactory.NumericField(parent, "input", ControlX, y + 3f, FieldWidth, 28f, current, null);
+
+            InputField capturedField = field;
+            field.onEndEdit.AddListener((UnityAction<string>)delegate (string text)
+            {
+                if (_syncing)
+                {
+                    return;
+                }
+
+                double parsed;
+                if (!TryParse(text, out parsed))
+                {
+                    Log.LogWarning("[ModSettings] rejected " + entry.Definition.Key + ": '" + text + "'");
+                    ShowNumber(capturedField, ToSingle(entry.BoxedValue));
+                    return;
+                }
+
+                float applied = WriteNumber(entry, (float)parsed, float.NegativeInfinity, float.PositiveInfinity);
+                ShowNumber(capturedField, applied);
+            });
+
+            return y + RowHeight;
+        }
+
+        /// <summary>Enum / AcceptableValueList: one button that cycles the values.</summary>
+        private static float CycleRow(Transform parent, string key, ConfigEntryBase entry, List<object> options, float y)
+        {
+            UiFactory.Label(parent, key, 16f, y + 5f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            Button button = UiFactory.Button(parent, ToDisplay(entry.BoxedValue), ControlX, y + 2f, ControlWidth, 26f, null);
+            if (button == null)
+            {
+                return y + RowHeight;
+            }
+
+            Text caption = button.GetComponentInChildren<Text>();
+            button.onClick.AddListener((UnityAction)delegate { Advance(entry, options, caption); });
+
+            return y + RowHeight;
+        }
+
+        private static void Advance(ConfigEntryBase entry, List<object> options, Text caption)
+        {
+            if (options == null || options.Count == 0)
+            {
+                return;
+            }
+
+            int index = IndexOf(options, entry.BoxedValue);
+            object next = options[(index + 1) % options.Count];
+
+            if (!Write(entry, next))
+            {
+                return;
+            }
+
+            if (caption != null)
+            {
+                caption.text = ToDisplay(entry.BoxedValue);
+            }
+        }
+
+        private static int IndexOf(List<object> options, object value)
+        {
+            string wanted = ToDisplay(value);
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (string.Equals(ToDisplay(options[i]), wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Anything else (string, Vector2, Color...): a text field committed
+        /// through BepInEx's own TOML converter, so the accepted syntax is
+        /// exactly the one in the .cfg file.
+        /// </summary>
+        private static float TextRow(Transform parent, string key, ConfigEntryBase entry, float y)
+        {
+            UiFactory.Label(parent, key, 16f, y + 4f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            InputField field = UiFactory.TextField(parent, "input", ControlX, y + 3f, TextFieldWidth, 28f, Serialized(entry));
+
+            InputField capturedField = field;
+            field.onEndEdit.AddListener((UnityAction<string>)delegate (string text)
+            {
+                if (_syncing)
+                {
+                    return;
+                }
+
+                try
+                {
+                    entry.SetSerializedValue(text ?? string.Empty);
+                }
+                catch (Exception e)
+                {
+                    Log.LogWarning("[ModSettings] rejected " + entry.Definition.Key + ": '" + text + "' (" + e.Message + ")");
+                }
+
+                _syncing = true;
+                try
+                {
+                    capturedField.text = Serialized(entry);
+                }
+                finally
+                {
+                    _syncing = false;
+                }
+            });
+
+            return y + RowHeight;
+        }
+
+        private static float WriteNumber(ConfigEntryBase entry, float raw, float min, float max)
+        {
+            float clamped = raw;
+            if (clamped < min)
+            {
+                clamped = min;
+            }
+
+            if (clamped > max)
+            {
+                clamped = max;
+            }
+
+            Write(entry, clamped);
+            return ToSingle(entry.BoxedValue);
+        }
+
+        private static bool Write(ConfigEntryBase entry, object value)
+        {
+            try
+            {
+                if (value != null && !entry.SettingType.IsInstanceOfType(value))
+                {
+                    value = Convert.ChangeType(value, entry.SettingType, CultureInfo.InvariantCulture);
+                }
+
+                entry.BoxedValue = value;
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.LogError("[ModSettings] could not write " + entry.Definition.Section + "/"
+                    + entry.Definition.Key + ": " + e);
+                return false;
+            }
+        }
+
+        private static void ShowNumber(InputField field, float value)
+        {
+            if (field == null)
+            {
+                return;
+            }
+
+            _syncing = true;
+            try
+            {
+                field.text = FormatNumber(value);
+            }
+            finally
+            {
+                _syncing = false;
+            }
+        }
+
+        private static void ShowSlider(Slider slider, float value)
+        {
+            if (slider == null)
+            {
+                return;
+            }
+
+            _syncing = true;
+            try
+            {
+                slider.value = value;
+            }
+            finally
+            {
+                _syncing = false;
+            }
+        }
+
+        private static bool TryGetRange(ConfigEntryBase entry, out float min, out float max)
+        {
+            min = 0f;
+            max = 0f;
+
+            object acceptable = entry.Description == null ? null : entry.Description.AcceptableValues;
+            if (acceptable == null)
+            {
+                return false;
+            }
+
+            PropertyInfo minProperty = acceptable.GetType().GetProperty("MinValue");
+            PropertyInfo maxProperty = acceptable.GetType().GetProperty("MaxValue");
+            if (minProperty == null || maxProperty == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                min = ToSingle(minProperty.GetValue(acceptable, null));
+                max = ToSingle(maxProperty.GetValue(acceptable, null));
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Enum members, or the entries of an AcceptableValueList. Ranges are not
+        /// enumerable and yield nothing here, which is what keeps them on sliders.
+        /// AcceptableValueList&lt;T&gt; itself is not IEnumerable; it exposes a typed
+        /// AcceptableValues array, so that property is read first.
+        /// </summary>
+        private static List<object> GetOptions(ConfigEntryBase entry)
+        {
+            List<object> options = new List<object>();
+
+            Type type = entry.SettingType;
+            if (type.IsEnum)
+            {
+                foreach (object value in Enum.GetValues(type))
+                {
+                    options.Add(value);
+                }
+
+                return options;
+            }
+
+            object acceptable = entry.Description == null ? null : entry.Description.AcceptableValues;
+            if (acceptable == null)
+            {
+                return options;
+            }
+
+            PropertyInfo valuesProperty = acceptable.GetType().GetProperty("AcceptableValues");
+            if (valuesProperty != null)
+            {
+                IEnumerable values = valuesProperty.GetValue(acceptable, null) as IEnumerable;
+                if (values != null)
+                {
+                    foreach (object value in values)
+                    {
+                        options.Add(value);
+                    }
+                }
+
+                return options;
+            }
+
+            IEnumerable sequence = acceptable as IEnumerable;
+            if (sequence == null)
+            {
+                return options;
+            }
+
+            foreach (object value in sequence)
+            {
+                options.Add(value);
+            }
+
+            return options;
+        }
+
+        private static bool IsNumeric(Type type)
+        {
+            switch (Type.GetTypeCode(type))
+            {
+                case TypeCode.SByte:
+                case TypeCode.Byte:
+                case TypeCode.Int16:
+                case TypeCode.UInt16:
+                case TypeCode.Int32:
+                case TypeCode.UInt32:
+                case TypeCode.Int64:
+                case TypeCode.UInt64:
+                case TypeCode.Single:
+                case TypeCode.Double:
+                case TypeCode.Decimal:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsIntegral(Type type)
+        {
+            switch (Type.GetTypeCode(type))
+            {
+                case TypeCode.SByte:
+                case TypeCode.Byte:
+                case TypeCode.Int16:
+                case TypeCode.UInt16:
+                case TypeCode.Int32:
+                case TypeCode.UInt32:
+                case TypeCode.Int64:
+                case TypeCode.UInt64:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Accepts both decimal separators: the current culture first (it knows
+        /// its own group separators), then a ','-to-'.' normalised invariant
+        /// parse. No AllowThousands: in a comma-decimal culture "9,5" would
+        /// otherwise be read as 95.
+        /// </summary>
+        private static bool TryParse(string text, out double value)
+        {
+            value = 0d;
+            string trimmed = (text ?? string.Empty).Trim();
+            if (trimmed.Length == 0)
+            {
+                return false;
+            }
+
+            return double.TryParse(trimmed, NumberStyles.Float, CultureInfo.CurrentCulture, out value)
+                || double.TryParse(trimmed.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        }
+
+        private static float ToSingle(object value)
+        {
+            return Convert.ToSingle(value, CultureInfo.InvariantCulture);
+        }
+
+        private static string FormatNumber(float value)
+        {
+            return value.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private static string ToDisplay(object value)
+        {
+            return value == null ? "null" : value.ToString();
         }
 
         /// <summary>
@@ -146,7 +611,7 @@ namespace DSP_Mod_Settings.Integration
         /// setting type (bool, enum, Vector2, Color...), so prefer it and fall
         /// back to BoxedValue only if it throws.
         /// </summary>
-        private static string FormatValue(ConfigEntryBase entry)
+        private static string Serialized(ConfigEntryBase entry)
         {
             string text;
             try
@@ -167,7 +632,7 @@ namespace DSP_Mod_Settings.Integration
             text = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
             if (text.Length > MaxValueChars)
             {
-                text = text.Substring(0, MaxValueChars) + "…";
+                text = text.Substring(0, MaxValueChars) + "...";
             }
 
             return text;
