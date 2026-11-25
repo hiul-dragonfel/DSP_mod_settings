@@ -28,10 +28,20 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <modPath Condition="'$(modPath)' == ''">$(DspPluginDir)</modPath>
     <ZipName Condition="'$(SolutionName)' != ''">$(SolutionName).zip</ZipName>
     <ZipName Condition="'$(ZipName)' == ''">$(AssemblyName).zip</ZipName>
-    <PluginStagingDir>$(ProjectDir)bin/plugin</PluginStagingDir>
+    <!--
+      Thunderstore/Gale package root: the zip must contain
+      BepInEx/plugins/<Author-Mod>/... exactly like published DSP packages.
+    -->
+    <PackageDir>$(ProjectDir)bin/package</PackageDir>
+    <PackagePluginDir>$(PackageDir)/BepInEx/plugins/$(PluginFolderName)</PackagePluginDir>
+    <!--
+      Copying the DLL straight into a Gale-managed profile is unsafe: Gale
+      hard-links cache files, so overwriting the profile copy also overwrites
+      the cached package. Install the zip through Gale instead.
+    -->
+    <DeployToProfile Condition="'$(DeployToProfile)' == ''">false</DeployToProfile>
   </PropertyGroup>
 
   <!-- net472 builds on non-Windows need the reference assemblies from NuGet. -->
@@ -83,22 +93,26 @@
     <None Remove="reference\**\*" />
   </ItemGroup>
 
-  <!-- Packaging et déploiement, sans cmd ni PowerShell. -->
+  <!--
+    Packaging : construit un zip installable par Gale / Thunderstore
+    (BepInEx/plugins/<PluginFolderName>/...) dans bin/.
+    Le déploiement direct dans le profil est opt-in (-p:DeployToProfile=true)
+    et ne doit pas être utilisé quand Gale gère le mod (hard links).
+  -->
   <Target Name="PostBuild" AfterTargets="Build" Condition="'$(Designing)' != 'true'">
-    <MakeDir Directories="$(PluginStagingDir)" />
+    <RemoveDir Directories="$(PackageDir)" />
+    <MakeDir Directories="$(PackagePluginDir)" />
 
-    <Copy SourceFiles="$(ProjectDir)README.md;$(ProjectDir)manifest.json" DestinationFolder="$(PluginStagingDir)" Condition="Exists('$(ProjectDir)README.md')" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginStagingDir)" />
+    <Copy SourceFiles="$(TargetPath);$(ProjectDir)manifest.json;$(ProjectDir)README.md;$(ProjectDir)icon.png"
+          DestinationFolder="$(PackagePluginDir)" />
 
-    <Delete Files="$(PluginStagingDir)/$(ZipName)" ContinueOnError="true" />
-    <ZipDirectory SourceDirectory="$(PluginStagingDir)"
+    <Delete Files="$(ProjectDir)bin/$(ZipName)" ContinueOnError="true" />
+    <ZipDirectory SourceDirectory="$(PackageDir)"
                   DestinationFile="$(ProjectDir)bin/$(ZipName)"
                   Overwrite="true" />
-    <Move SourceFiles="$(ProjectDir)bin/$(ZipName)"
-          DestinationFiles="$(PluginStagingDir)/$(ZipName)" />
 
-    <MakeDir Directories="$(modPath)" Condition="Exists('$(DspBepInExDir)')" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(modPath)" Condition="Exists('$(modPath)')" />
+    <MakeDir Directories="$(modPath)" Condition="'$(DeployToProfile)' == 'true' and Exists('$(DspBepInExDir)')" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(modPath)" Condition="'$(DeployToProfile)' == 'true' and Exists('$(modPath)')" />
   </Target>
 
 </Project>

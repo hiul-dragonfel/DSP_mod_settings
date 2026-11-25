@@ -1,14 +1,9 @@
 {
-	"namespace": "DSP_Mod_Settings",
-	"authorName": "Hiul_Dragonfel",
-	"author": "Hiul_Dragonfel",
-	"name": "DSP_mod_settings",
-	"GUID": "com.hiul.DSP_mod_settings",
-	"description": "Adds an 'Installed Mods' tab to the game's options window, listing every loaded BepInEx plugin with its metadata and registered settings (read-only).",
-	"version_number": "0.1.0",
-	"dependencies": [
-		"xiaoye97-BepInEx-5.4.17"
-	],
-	"website_url": "",
-	"FullName": "DSP_mod_settings"
+  "name": "DSP_mod_settings",
+  "version_number": "0.1.0",
+  "website_url": "",
+  "description": "Adds an 'Installed Mods' tab to the game's options window, listing every loaded BepInEx plugin with its metadata and registered settings (read-only).",
+  "dependencies": [
+    "xiaoye97-BepInEx-5.4.17"
+  ]
 }
