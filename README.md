@@ -46,6 +46,89 @@ Two invariants matter:
 `SetTabIndex` is private; it is invoked through reflection, and a postfix keeps
 our page visible only while our index is selected.
 
+## Explicit registration API
+
+A mod can opt in to a deliberate layout instead of letting its BepInEx config
+file decide what is shown. It declares **tabs**, **groups** inside each tab and
+**typed options** inside each group, all from its own `Awake`. The API is
+optional: a mod that registers nothing keeps the config-section page described
+at the top of this README, unchanged.
+
+### Consuming it
+
+Reference `DSP_mod_settings.dll` at compile time **and** declare a BepInDependency
+on this mod, so BepInEx loads and orders this assembly first:
+
+```csharp
+[BepInPlugin("com.example.mymod", "My Mod", "1.0.0")]
+[BepInDependency(ManifesteInfos.GUID)]
+public class MyPlugin : BaseUnityPlugin
+{
+    private int Speed = 10;
+    private float Gravity = 9.8f;
+    private string Mode = "Classic";
+    private string SprintKey = "LeftShift";
+    private string BoostCombo = "Ctrl+B";
+
+    private void Awake()
+    {
+        ModSettingsApi
+            .RegisterTab(Info.Metadata.GUID, "Gameplay", 0)
+            .Group("Movement", 0)
+            .Int("Speed", delegate { return Speed; }, delegate (int value) { Speed = value; })
+            .FloatRange("Gravity", delegate { return Gravity; }, delegate (float value) { Gravity = value; }, 0f, 10f)
+            .Selection("Mode", delegate { return Mode; }, delegate (string value) { Mode = value; },
+                new[] { "Classic", "Fast" })
+            .Key("Sprint", delegate { return SprintKey; }, delegate (string value) { SprintKey = value; })
+            .KeyCombination("Boost", delegate { return BoostCombo; }, delegate (string value) { BoostCombo = value; });
+    }
+}
+```
+
+A compile-time reference without `[BepInDependency]` is a load-order hazard: the
+type is only resolvable once this assembly is loaded. `RegisterTab` never returns
+null; a bad GUID or title logs a warning and yields an inert handle, so the
+chain above cannot throw inside another mod's plugin load.
+
+### The eight option kinds
+
+| Kind | Method | Control | Value type | Stored as |
+|---|---|---|---|---|
+| `int` | `Int` | numeric field | `int` | number |
+| `float` | `Float` | numeric field | `float` | number |
+| `range(int)` | `IntRange` | slider + field, whole numbers | `int` | number, clamped to the range |
+| `range(float)` | `FloatRange` | slider + field | `float` | number, clamped to the range |
+| `text` | `Text` | free-text field, written on end-edit | `string` | the text |
+| `selection` | `Selection` | button that cycles the supplied array | `string` | one entry of the array |
+| `key` | `Key` | capture button | `string` | `UnityEngine.KeyCode` name |
+| `keyCombination` | `KeyCombination` | capture button | `string` | modifier prefix + `KeyCode` name |
+
+### Stored string formats
+
+The consuming mod parses these; nothing else is written.
+
+- **Key** — the `UnityEngine.KeyCode` name: `F5`, `Space`, `Alpha1`.
+- **KeyCombination** — zero or more of `Ctrl`, `Alt`, `Shift` in that order,
+  joined with `+`, followed by the `KeyCode` name: `Ctrl+A`, `Ctrl+Shift+F5`.
+- An empty or null current value is displayed as an em dash (`—`).
+- `Escape` cancels a capture without writing.
+
+### Idempotency and ordering
+
+- Registering the same tab title for the same GUID, the same group title inside
+  a tab, or the same option label inside a group reuses or replaces that entry,
+  so a repeated `Awake` cannot duplicate the page.
+- Tabs and groups are ordered by their `order` argument, then by registration
+  sequence.
+- The lowest-order tab is selected first. The registry is read when a mod's page
+  is built, so a registration made after the window has opened shows up the next
+  time that mod's page is built.
+
+### Known limits
+
+- Capturing a key still delivers that keystroke to the game for that frame.
+- The config-file page remains the only view for a mod that registers nothing.
+
 ## Build
 
 ```bash
