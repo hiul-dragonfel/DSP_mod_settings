@@ -25,16 +25,18 @@ namespace DSP_Mod_Settings.Integration
     /// </summary>
     internal static class InstalledModsPage
     {
-        private const float PageWidth = 760f;
+        // Shared with the registered page and its typed rows so both paths use
+        // the same geometry.
+        internal const float PageWidth = 760f;
         private const float TitleHeight = 36f;
-        private const float RowHeight = 30f;
-        private const float SliderRowHeight = 40f;
+        internal const float RowHeight = 30f;
+        internal const float SliderRowHeight = 40f;
         private const float SectionHeight = 28f;
-        private const float LabelWidth = 250f;
-        private const float ControlX = 264f;
-        private const float ControlWidth = 210f;
-        private const float FieldWidth = 96f;
-        private const float TextFieldWidth = 320f;
+        internal const float LabelWidth = 250f;
+        internal const float ControlX = 264f;
+        internal const float ControlWidth = 210f;
+        internal const float FieldWidth = 96f;
+        internal const float TextFieldWidth = 320f;
         private const int MaxValueChars = 160;
 
         // Guards the programmatic control writes (slider <-> field sync) from
@@ -59,6 +61,16 @@ namespace DSP_Mod_Settings.Integration
             string location = info.Location;
             y = InfoRow(parent, "Assembly", string.IsNullOrEmpty(location) ? "?" : Path.GetFileName(location), y);
             y += 8f;
+
+            // Explicit registrations take precedence over the config-derived
+            // page. A mod that registered a tab with the API gets the tab/group
+            // layout; one that registered nothing keeps the legacy path below
+            // byte-for-byte.
+            RegistrationRegistry.RegisteredMod registered;
+            if (RegistrationRegistry.TryGet(info.Metadata.GUID, out registered) && registered.Tabs.Count > 0)
+            {
+                return RegisteredPage.Build(parent, registered, y);
+            }
 
             List<KeyValuePair<ConfigDefinition, ConfigEntryBase>> entries = ReadEntries(info);
             if (entries.Count == 0)
@@ -411,7 +423,7 @@ namespace DSP_Mod_Settings.Integration
             }
         }
 
-        private static void ShowNumber(InputField field, float value)
+        internal static void ShowNumber(InputField field, float value)
         {
             if (field == null)
             {
@@ -578,7 +590,7 @@ namespace DSP_Mod_Settings.Integration
         /// parse. No AllowThousands: in a comma-decimal culture "9,5" would
         /// otherwise be read as 95.
         /// </summary>
-        private static bool TryParse(string text, out double value)
+        internal static bool TryParse(string text, out double value)
         {
             value = 0d;
             string trimmed = (text ?? string.Empty).Trim();
@@ -596,7 +608,7 @@ namespace DSP_Mod_Settings.Integration
             return Convert.ToSingle(value, CultureInfo.InvariantCulture);
         }
 
-        private static string FormatNumber(float value)
+        internal static string FormatNumber(float value)
         {
             return value.ToString("0.###", CultureInfo.InvariantCulture);
         }

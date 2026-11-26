@@ -27,7 +27,9 @@ namespace DSP_Mod_Settings.Integration
         private const float Top = 8f;
         private const float NavRowHeight = 32f;
         private const float NavRowGap = 4f;
-        private const float Padding = 8f;
+        // Reused by the registered page to reflow the scroll content after a
+        // tab click, so both paths share one padding.
+        internal const float Padding = 8f;
         // One fixed line above the scroll view: the .cfg is written at once, but
         // most mods only read it at startup.
         private const float BannerHeight = 26f;
