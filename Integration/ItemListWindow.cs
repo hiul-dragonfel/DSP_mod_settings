@@ -70,6 +70,12 @@ namespace DSP_Mod_Settings.Integration
         private static InputField _idField;
         private static string _filter = string.Empty;
         private static bool _syncing;
+        private static bool _quitting;
+
+        static ItemListWindow()
+        {
+            Application.quitting += delegate { _quitting = true; };
+        }
 
         public static void Open(
             Transform owner, bool multiSelect, int[] selectedIds, UnityAction<int[]> onPicked)
@@ -181,7 +187,10 @@ namespace DSP_Mod_Settings.Integration
 
         public static void Close()
         {
-            if (_root != null)
+            // During application quit Unity destroys the whole Overlay Canvas.
+            // Destroying this large hierarchy from a quit hook can re-enter
+            // teardown; just drop our references and let Unity do it.
+            if (!_quitting && _root != null)
             {
                 UnityEngine.Object.Destroy(_root);
             }
@@ -198,6 +207,14 @@ namespace DSP_Mod_Settings.Integration
             _idField = null;
             _filter = string.Empty;
             _syncing = false;
+        }
+
+        /// <summary>Called from the plugin on application quit.</summary>
+        internal static void Shutdown()
+        {
+            _quitting = true;
+            Close();
+            Log.LogWarning("[ModSettings] shutdown: item selector released");
         }
 
         private static void BuildCategories()

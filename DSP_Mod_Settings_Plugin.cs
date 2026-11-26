@@ -59,7 +59,7 @@ namespace DSP_Mod_Settings
             try
             {
                 // A selector left open must not survive the UI teardown.
-                ItemListWindow.Close();
+                ItemListWindow.Shutdown();
             }
             catch (Exception e)
             {
