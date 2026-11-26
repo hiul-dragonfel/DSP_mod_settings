@@ -289,6 +289,8 @@ namespace DSP_Mod_Settings.Integration
             Text caption = button.GetComponentInChildren<Text>();
             button.onClick.AddListener((UnityAction)delegate
             {
+                Log.LogWarning("[ModSettings] id field clicked: " + key + (list ? " (list)" : string.Empty));
+
                 UiFactory.PickItem(delegate (int picked)
                 {
                     if (list)

@@ -893,10 +893,51 @@ namespace DSP_Mod_Settings.Integration
         {
             try
             {
-                if (!UIItemPicker.isOpened)
+                if (UIRoot.instance == null)
                 {
-                    ReparentItemPicker();
+                    Log.LogWarning("[ModSettings] item picker: no UIRoot");
+                    return;
                 }
+
+                if (UIRoot.instance.uiGame == null)
+                {
+                    Log.LogWarning("[ModSettings] item picker: no uiGame");
+                    return;
+                }
+
+                UIItemPicker picker = UIRoot.instance.uiGame.itemPicker;
+                if (picker == null)
+                {
+                    Log.LogWarning("[ModSettings] item picker: no itemPicker");
+                    return;
+                }
+
+                // The options window can be opened from the main menu, where
+                // the in-game UI has not necessarily created or initialised the
+                // picker yet. Both entry points are public on ManualBehaviour.
+                if (!picker.created)
+                {
+                    picker._Create();
+                }
+
+                if (!picker.inited)
+                {
+                    picker._Init(null);
+                }
+
+                if (!picker.inited)
+                {
+                    Log.LogWarning("[ModSettings] item picker: not initialised (GameMain.iconSet not ready?)");
+                    return;
+                }
+
+                if (picker.active)
+                {
+                    Log.LogWarning("[ModSettings] item picker: already open");
+                    return;
+                }
+
+                ReparentItemPicker();
 
                 UIItemPicker.Popup(ItemPickerPosition, delegate (ItemProto proto)
                 {
@@ -906,6 +947,8 @@ namespace DSP_Mod_Settings.Integration
                         onPicked(proto.ID);
                     }
                 });
+
+                Log.LogWarning("[ModSettings] item picker: opened=" + UIItemPicker.isOpened);
             }
             catch (Exception e)
             {
@@ -930,6 +973,7 @@ namespace DSP_Mod_Settings.Integration
             GameObject topWindows = GameObject.Find("Top Windows");
             if (topWindows == null)
             {
+                Log.LogWarning("[ModSettings] item picker: Top Windows not found, left under In Game");
                 return;
             }
 
@@ -938,6 +982,7 @@ namespace DSP_Mod_Settings.Integration
             _pickerOriginalSibling = picker.GetSiblingIndex();
             picker.SetParent(topWindows.transform, true);
             picker.SetAsLastSibling();
+            Log.LogWarning("[ModSettings] item picker: moved under Top Windows");
         }
 
         private static void RestoreItemPicker()
