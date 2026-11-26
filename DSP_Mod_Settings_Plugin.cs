@@ -1,5 +1,6 @@
 using BepInEx;
 using BepInEx.Logging;
+using DSP_Mod_Settings.Integration;
 using DSP_Mod_Settings.Patches;
 using HarmonyLib;
 using System;
@@ -46,6 +47,20 @@ namespace DSP_Mod_Settings
             try
             {
                 _harmony.UnpatchSelf();
+            }
+            catch (Exception e)
+            {
+                Log.LogError(e.ToString());
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            try
+            {
+                // A picker left open (and, previously, reparented) could hang
+                // the shutdown after GameData.Destroy().
+                UiFactory.CloseItemPicker();
             }
             catch (Exception e)
             {

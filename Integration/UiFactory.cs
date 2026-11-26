@@ -567,7 +567,22 @@ namespace DSP_Mod_Settings.Integration
                 GameObject template = UnityEngine.Object.Instantiate(sample.gameObject);
                 template.name = "modsettings-combo-template";
                 template.SetActive(false);
-                UnityEngine.Object.DontDestroyOnLoad(template);
+
+                // Keep the template under the persistent UI root instead of
+                // DontDestroyOnLoad: it must not outlive the UI at shutdown.
+                Transform persistent = UIRoot.instance != null && UIRoot.instance.overlayCanvas != null
+                    ? UIRoot.instance.overlayCanvas.transform
+                    : null;
+
+                if (persistent != null)
+                {
+                    template.transform.SetParent(persistent, false);
+                }
+                else
+                {
+                    UnityEngine.Object.DontDestroyOnLoad(template);
+                }
+
                 _comboBoxTemplate = template;
 
                 string caption = sample.mainLabel != null ? sample.mainLabel.text : "?";
@@ -747,8 +762,8 @@ namespace DSP_Mod_Settings.Integration
         }
 
         private static readonly Vector2 ItemPickerPosition = new Vector2(50f, 350f);
-        private static Transform _pickerOriginalParent;
-        private static int _pickerOriginalSibling = -1;
+        private static GameObject _hiddenWindow;
+        private static bool _quitting;
 
         /// <summary>
         /// True when the setting name is an id: "id", "ids", "ItemId",
@@ -885,23 +900,17 @@ namespace DSP_Mod_Settings.Integration
 
         /// <summary>
         /// Opens the game's item picker and reports the chosen ItemProto.ID.
-        /// The picker lives under "In Game", which the options window (under
-        /// "Top Windows") covers, so it is moved to Top Windows for the time it
-        /// is open and restored when it closes.
+        /// The picker stays in its own layer: the options window is hidden
+        /// while it is open, then restored. Reparenting the picker caused the
+        /// game to hang on exit, so it is never moved.
         /// </summary>
         internal static void PickItem(UnityAction<int> onPicked)
         {
             try
             {
-                if (UIRoot.instance == null)
+                if (UIRoot.instance == null || UIRoot.instance.uiGame == null)
                 {
-                    Log.LogWarning("[ModSettings] item picker: no UIRoot");
-                    return;
-                }
-
-                if (UIRoot.instance.uiGame == null)
-                {
-                    Log.LogWarning("[ModSettings] item picker: no uiGame");
+                    Log.LogWarning("[ModSettings] item picker: game UI not available");
                     return;
                 }
 
@@ -912,22 +921,15 @@ namespace DSP_Mod_Settings.Integration
                     return;
                 }
 
-                // The options window can be opened from the main menu, where
-                // the in-game UI has not necessarily created or initialised the
-                // picker yet. Both entry points are public on ManualBehaviour.
-                if (!picker.created)
-                {
-                    picker._Create();
-                }
-
                 if (!picker.inited)
                 {
-                    picker._Init(null);
+                    Log.LogWarning("[ModSettings] item picker: not initialised - load a game first");
+                    return;
                 }
 
-                if (!picker.inited)
+                if (!UIRoot.instance.uiGame.gameObject.activeInHierarchy)
                 {
-                    Log.LogWarning("[ModSettings] item picker: not initialised (GameMain.iconSet not ready?)");
+                    Log.LogWarning("[ModSettings] item picker: in-game UI is not active - load a game first");
                     return;
                 }
 
@@ -937,112 +939,99 @@ namespace DSP_Mod_Settings.Integration
                     return;
                 }
 
-                // The grid is one RawImage with an EventTrigger; make sure it is
-                // the raycast target over the selection rectangle, and install
-                // the backup pointer handler before opening.
-                if (picker.iconImage != null)
-                {
-                    picker.iconImage.raycastTarget = true;
-
-                    ItemPickerInput input = picker.iconImage.GetComponent<ItemPickerInput>();
-                    if (input == null)
-                    {
-                        input = picker.iconImage.gameObject.AddComponent<ItemPickerInput>();
-                    }
-
-                    input.Picker = picker;
-                }
-
-                if (picker.selImage != null)
-                {
-                    picker.selImage.raycastTarget = false;
-                }
-
-                ReparentItemPicker();
+                HideOptionWindow();
 
                 UIItemPicker.Popup(ItemPickerPosition, delegate (ItemProto proto)
                 {
-                    RestoreItemPicker();
+                    RestoreOptionWindow();
                     if (proto != null && onPicked != null)
                     {
                         onPicked(proto.ID);
                     }
                 });
 
-                if (picker.active && picker.iconImage != null)
-                {
-                    ItemPickerInput input = picker.iconImage.GetComponent<ItemPickerInput>();
-                    if (input != null)
-                    {
-                        input.Prime();
-                    }
-                }
-
                 Log.LogWarning("[ModSettings] item picker: opened=" + UIItemPicker.isOpened);
             }
             catch (Exception e)
             {
-                RestoreItemPicker();
+                RestoreOptionWindow();
                 Log.LogWarning("[ModSettings] could not open the item picker: " + e.Message);
             }
         }
 
-        private static void ReparentItemPicker()
+        private static void HideOptionWindow()
         {
-            if (_pickerOriginalParent != null)
+            if (_hiddenWindow != null)
             {
                 return;
             }
 
-            if (UIRoot.instance == null || UIRoot.instance.uiGame == null
-                || UIRoot.instance.uiGame.itemPicker == null)
+            GameObject window = GameObject.Find("UI Root/Overlay Canvas/Top Windows");
+            if (window == null)
+            {
+                window = GameObject.Find("Top Windows");
+            }
+
+            if (window == null)
+            {
+                window = GameObject.Find("Top Windows/Option Window");
+            }
+
+            if (window == null)
             {
                 return;
             }
 
-            // Overlay Canvas is the root of every UI layer, including Top
-            // Windows (the options window). As its last child the picker sits
-            // above the options window, so its grid receives pointer events.
-            Canvas overlay = UIRoot.instance.overlayCanvas;
-            if (overlay == null)
-            {
-                Log.LogWarning("[ModSettings] item picker: Overlay Canvas not found");
-                return;
-            }
-
-            Transform picker = UIRoot.instance.uiGame.itemPicker.transform;
-            _pickerOriginalParent = picker.parent;
-            _pickerOriginalSibling = picker.GetSiblingIndex();
-            picker.SetParent(overlay.transform, true);
-            picker.SetAsLastSibling();
-            Log.LogWarning("[ModSettings] item picker: moved under Overlay Canvas (sibling "
-                + picker.GetSiblingIndex() + ")");
+            _hiddenWindow = window;
+            window.SetActive(false);
+            Log.LogWarning("[ModSettings] item picker: " + window.name + " hidden");
         }
 
-        private static void RestoreItemPicker()
+        private static void RestoreOptionWindow()
         {
-            if (_pickerOriginalParent == null)
+            if (_hiddenWindow == null)
             {
+                return;
+            }
+
+            if (_quitting)
+            {
+                _hiddenWindow = null;
                 return;
             }
 
             try
             {
-                if (UIRoot.instance != null && UIRoot.instance.uiGame != null
-                    && UIRoot.instance.uiGame.itemPicker != null)
+                _hiddenWindow.SetActive(true);
+            }
+            catch (Exception)
+            {
+                // The window is being torn down with the game.
+            }
+
+            _hiddenWindow = null;
+        }
+
+        /// <summary>
+        /// Called from the plugin on application quit. Closes a picker left open
+        /// and forgets the hidden window so shutdown never reactivates UI.
+        /// </summary>
+        internal static void CloseItemPicker()
+        {
+            _quitting = true;
+
+            try
+            {
+                if (UIItemPicker.isOpened)
                 {
-                    Transform picker = UIRoot.instance.uiGame.itemPicker.transform;
-                    picker.SetParent(_pickerOriginalParent, true);
-                    picker.SetSiblingIndex(_pickerOriginalSibling);
+                    UIItemPicker.Close();
                 }
             }
             catch (Exception)
             {
-                // The picker is being torn down with the UI; nothing to restore.
             }
 
-            _pickerOriginalParent = null;
-            _pickerOriginalSibling = -1;
+            _hiddenWindow = null;
         }
 
         public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
