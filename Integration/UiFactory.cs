@@ -937,6 +937,27 @@ namespace DSP_Mod_Settings.Integration
                     return;
                 }
 
+                // The grid is one RawImage with an EventTrigger; make sure it is
+                // the raycast target over the selection rectangle, and install
+                // the backup pointer handler before opening.
+                if (picker.iconImage != null)
+                {
+                    picker.iconImage.raycastTarget = true;
+
+                    ItemPickerInput input = picker.iconImage.GetComponent<ItemPickerInput>();
+                    if (input == null)
+                    {
+                        input = picker.iconImage.gameObject.AddComponent<ItemPickerInput>();
+                    }
+
+                    input.Picker = picker;
+                }
+
+                if (picker.selImage != null)
+                {
+                    picker.selImage.raycastTarget = false;
+                }
+
                 ReparentItemPicker();
 
                 UIItemPicker.Popup(ItemPickerPosition, delegate (ItemProto proto)
@@ -947,6 +968,15 @@ namespace DSP_Mod_Settings.Integration
                         onPicked(proto.ID);
                     }
                 });
+
+                if (picker.active && picker.iconImage != null)
+                {
+                    ItemPickerInput input = picker.iconImage.GetComponent<ItemPickerInput>();
+                    if (input != null)
+                    {
+                        input.Prime();
+                    }
+                }
 
                 Log.LogWarning("[ModSettings] item picker: opened=" + UIItemPicker.isOpened);
             }
@@ -970,19 +1000,23 @@ namespace DSP_Mod_Settings.Integration
                 return;
             }
 
-            GameObject topWindows = GameObject.Find("Top Windows");
-            if (topWindows == null)
+            // Overlay Canvas is the root of every UI layer, including Top
+            // Windows (the options window). As its last child the picker sits
+            // above the options window, so its grid receives pointer events.
+            Canvas overlay = UIRoot.instance.overlayCanvas;
+            if (overlay == null)
             {
-                Log.LogWarning("[ModSettings] item picker: Top Windows not found, left under In Game");
+                Log.LogWarning("[ModSettings] item picker: Overlay Canvas not found");
                 return;
             }
 
             Transform picker = UIRoot.instance.uiGame.itemPicker.transform;
             _pickerOriginalParent = picker.parent;
             _pickerOriginalSibling = picker.GetSiblingIndex();
-            picker.SetParent(topWindows.transform, true);
+            picker.SetParent(overlay.transform, true);
             picker.SetAsLastSibling();
-            Log.LogWarning("[ModSettings] item picker: moved under Top Windows");
+            Log.LogWarning("[ModSettings] item picker: moved under Overlay Canvas (sibling "
+                + picker.GetSiblingIndex() + ")");
         }
 
         private static void RestoreItemPicker()
