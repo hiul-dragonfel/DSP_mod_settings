@@ -187,5 +187,6 @@ read the version from the manifest, the plugin attributes from the code.
 - CommonAPI's custom key binds (`BepInEx/config/CommonAPI/keybinds`) are not
   BepInEx config entries; they are not listed. Ordinary `KeyCode` and
   `KeyboardShortcut` entries are, and render as capture buttons.
-- `selection` rows clone the vanilla `ComboBox`; if it cannot be found on the
-  page, they fall back to a cycle button.
+- `selection` rows clone the first page's topmost `ComboBox` (Video
+  Resolution) as the template, so the button and popup keep the vanilla
+  200x30 geometry; if it cannot be found, they fall back to a cycle button.

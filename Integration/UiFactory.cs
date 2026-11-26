@@ -160,6 +160,14 @@ namespace DSP_Mod_Settings.Integration
         /// <summary>Row pitch of the vanilla pages: 40 px, no gap.</summary>
         public const float RowHeight = 40f;
 
+        /// <summary>
+        /// The vanilla ComboBox from the first page (Video Resolution) is
+        /// 200x30; matching it keeps the closed button and its 200 px popup
+        /// aligned.
+        /// </summary>
+        public const float DropdownWidth = 200f;
+        public const float DropdownHeight = 30f;
+
         public const float ToggleRowHeight = 40f;
 
         public const float HeaderHeight = 40f;
@@ -527,7 +535,27 @@ namespace DSP_Mod_Settings.Integration
                 return;
             }
 
-            GameComboBox sample = FindIn<GameComboBox>(roots);
+            // The cloned page is roots[0]. Its topmost ComboBox is the "Video
+            // Resolution" one; GetComponentInChildren alone returns hierarchy
+            // order, which is the bottom row, not the one to model.
+            GameComboBox sample = TopmostCombo(roots.Length > 0 ? roots[0] : null);
+            if (sample == null)
+            {
+                sample = TopmostCombo(roots);
+            }
+
+            if (sample == null)
+            {
+                GameComboBox[] loaded = Resources.FindObjectsOfTypeAll<GameComboBox>();
+                for (int i = 0; i < loaded.Length && sample == null; i++)
+                {
+                    if (loaded[i] != null)
+                    {
+                        sample = loaded[i];
+                    }
+                }
+            }
+
             if (sample == null)
             {
                 Log.LogWarning("[ModSettings] no ComboBox on the vanilla page; selections fall back to a cycle button");
@@ -541,12 +569,79 @@ namespace DSP_Mod_Settings.Integration
                 template.SetActive(false);
                 UnityEngine.Object.DontDestroyOnLoad(template);
                 _comboBoxTemplate = template;
-                Log.LogWarning("[ModSettings] dropdown: vanilla ComboBox cloned as the selection template");
+
+                string caption = sample.mainLabel != null ? sample.mainLabel.text : "?";
+                Log.LogWarning("[ModSettings] dropdown template: '" + caption
+                    + "' (topmost ComboBox) cloned");
             }
             catch (Exception e)
             {
                 Log.LogWarning("[ModSettings] could not clone the vanilla ComboBox: " + e.Message);
             }
+        }
+
+        private static GameComboBox TopmostCombo(Transform root)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            GameComboBox best = null;
+            float bestY = float.MinValue;
+
+            GameComboBox[] samples = root.GetComponentsInChildren<GameComboBox>(true);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                GameComboBox candidate = samples[i];
+                if (candidate == null)
+                {
+                    continue;
+                }
+
+                // World y, so combos under different parents are comparable.
+                float y = candidate.transform.position.y;
+                if (best == null || y > bestY)
+                {
+                    best = candidate;
+                    bestY = y;
+                }
+            }
+
+            return best;
+        }
+
+        private static GameComboBox TopmostCombo(Transform[] roots)
+        {
+            GameComboBox best = null;
+            float bestY = float.MinValue;
+
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                {
+                    continue;
+                }
+
+                GameComboBox[] samples = roots[i].GetComponentsInChildren<GameComboBox>(true);
+                for (int j = 0; j < samples.Length; j++)
+                {
+                    GameComboBox candidate = samples[j];
+                    if (candidate == null)
+                    {
+                        continue;
+                    }
+
+                    float y = candidate.transform.position.y;
+                    if (best == null || y > bestY)
+                    {
+                        best = candidate;
+                        bestY = y;
+                    }
+                }
+            }
+
+            return best;
         }
 
         /// <summary>

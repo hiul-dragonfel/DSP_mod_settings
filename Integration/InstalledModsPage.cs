@@ -217,7 +217,7 @@ namespace DSP_Mod_Settings.Integration
 
             int selected = IndexOf(options, entry.BoxedValue);
 
-            GameComboBox combo = UiFactory.Dropdown(parent, ControlX, y, ControlWidth, 30f, labels, selected,
+            GameComboBox combo = UiFactory.Dropdown(parent, ControlX, y, UiFactory.DropdownWidth, UiFactory.DropdownHeight, labels, selected,
                 delegate (int index)
                 {
                     if (index >= 0 && index < options.Count)

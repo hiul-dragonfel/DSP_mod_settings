@@ -224,7 +224,7 @@ namespace DSP_Mod_Settings.Integration
             int selected = IndexOf(choices, current);
 
             GameComboBox combo = UiFactory.Dropdown(parent,
-                InstalledModsPage.ControlX, y, InstalledModsPage.ControlWidth, 30f,
+                InstalledModsPage.ControlX, y, UiFactory.DropdownWidth, UiFactory.DropdownHeight,
                 choices, selected,
                 delegate (int index)
                 {
