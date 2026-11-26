@@ -16,21 +16,54 @@ namespace DSP_Mod_Settings.Integration
     /// it also disturbed the game's shutdown. This window only uses LDB.items
     /// (icons, names and IDs) and a direct ID field, so it works everywhere.
     ///
-    /// Each row is icon + name + vanilla checkbox; clicking the row toggles it.
-    /// A single-id setting uses exclusive checkboxes, a plural/list setting
-    /// uses multiple checkboxes. The search field filters names and IDs.
+    /// Rows are grouped by EItemType, with icon + name + vanilla checkbox.
+    /// Clicking the row toggles it. The search field filters names live.
     /// </summary>
     internal static class ItemListWindow
     {
         private const float PanelWidth = 760f;
         private const float PanelHeight = 600f;
         private const float RowHeight = 44f;
+        private const float HeaderHeight = 28f;
         private const float IconSize = 32f;
 
+        private sealed class RowView
+        {
+            public ItemProto Proto;
+            public RectTransform Rect;
+        }
+
+        private sealed class CategoryView
+        {
+            public string Title;
+            public RectTransform Header;
+            public readonly List<RowView> Rows = new List<RowView>();
+        }
+
+        // Game order, with Unknown ("Other") last.
+        private static readonly EItemType[] CategoryOrder =
+        {
+            EItemType.Resource,
+            EItemType.Material,
+            EItemType.Component,
+            EItemType.Product,
+            EItemType.Logistics,
+            EItemType.Production,
+            EItemType.Decoration,
+            EItemType.Turret,
+            EItemType.Defense,
+            EItemType.DarkFog,
+            EItemType.Matrix,
+            EItemType.Unknown
+        };
+
         private static GameObject _root;
+        private static RectTransform _content;
+        private static RectTransform _emptyRow;
+        private static Text _emptyText;
         private static bool _multiSelect;
         private static UnityAction<int[]> _onPicked;
-        private static readonly List<ItemProto> Items = new List<ItemProto>();
+        private static readonly List<CategoryView> Categories = new List<CategoryView>();
         private static readonly HashSet<int> Selected = new HashSet<int>();
         private static readonly List<Toggle> Toggles = new List<Toggle>();
         private static readonly List<int> ToggleIds = new List<int>();
@@ -67,8 +100,6 @@ namespace DSP_Mod_Settings.Integration
                     }
                 }
             }
-
-            ReadItems();
 
             RectTransform parentRect = parent as RectTransform;
             float width = parentRect != null && parentRect.rect.width > 10f ? parentRect.rect.width : 1920f;
@@ -107,30 +138,24 @@ namespace DSP_Mod_Settings.Integration
             UiFactory.Button(panel, "X", PanelWidth - 44f, 8f, 28f, 28f, (UnityAction)Close);
 
             UiFactory.Label(panel, "Search", 16f, 44f, 56f, 16, false, UiFactory.MutedColor);
-            InputField searchField = UiFactory.TextField(panel, "search", 76f, 40f, 300f, 28f, string.Empty);
-
-            RectTransform content;
-            UiFactory.ScrollView(panel, "list", 16f, 80f, PanelWidth - 32f, 438f, out content);
-
-            UiFactory.Button(panel, "Search", 384f, 40f, 80f, 28f, (UnityAction)delegate
-            {
-                _filter = searchField.text;
-                RebuildList(content);
-            });
+            InputField searchField = UiFactory.TextField(panel, "search", 76f, 40f, 380f, 28f, string.Empty);
             UiFactory.Button(panel, "Clear", 470f, 40f, 70f, 28f, (UnityAction)delegate
             {
                 searchField.text = string.Empty;
-                _filter = string.Empty;
-                RebuildList(content);
+                ApplyFilter(string.Empty);
             });
 
-            searchField.onEndEdit.AddListener((UnityAction<string>)delegate (string text)
+            searchField.onValueChanged.AddListener((UnityAction<string>)delegate (string text)
             {
-                _filter = text;
-                RebuildList(content);
+                ApplyFilter(text);
             });
 
-            RebuildList(content);
+            UiFactory.ScrollView(panel, "list", 16f, 80f, PanelWidth - 32f, 438f, out _content);
+
+            _emptyRow = UiFactory.Panel(_content, "empty", 0f, 0f, PanelWidth - 32f, 24f, false);
+            _emptyText = UiFactory.Label(_emptyRow, string.Empty, 8f, 0f, PanelWidth - 48f, 16, false, UiFactory.MutedColor);
+
+            BuildCategories();
 
             string idText = !multiSelect && selectedIds != null && selectedIds.Length > 0
                 ? selectedIds[0].ToString(CultureInfo.InvariantCulture)
@@ -149,6 +174,8 @@ namespace DSP_Mod_Settings.Integration
             ItemListWatcher watcher = blocker.gameObject.AddComponent<ItemListWatcher>();
             watcher.SetOwner(FindOwnerPage(owner));
 
+            ApplyFilter(string.Empty);
+
             _root = blocker.gameObject;
         }
 
@@ -160,8 +187,11 @@ namespace DSP_Mod_Settings.Integration
             }
 
             _root = null;
+            _content = null;
+            _emptyRow = null;
+            _emptyText = null;
             _onPicked = null;
-            Items.Clear();
+            Categories.Clear();
             Selected.Clear();
             Toggles.Clear();
             ToggleIds.Clear();
@@ -170,93 +200,79 @@ namespace DSP_Mod_Settings.Integration
             _syncing = false;
         }
 
-        private static void ReadItems()
+        private static void BuildCategories()
         {
-            Items.Clear();
+            Categories.Clear();
+            Toggles.Clear();
+            ToggleIds.Clear();
+
+            Dictionary<EItemType, List<ItemProto>> groups = new Dictionary<EItemType, List<ItemProto>>();
 
             try
             {
                 ItemProto[] protos = LDB.items != null ? LDB.items.dataArray : null;
-                if (protos == null)
+                if (protos != null)
                 {
-                    return;
-                }
-
-                for (int i = 0; i < protos.Length; i++)
-                {
-                    ItemProto proto = protos[i];
-                    if (proto != null && proto.ID > 0 && !string.IsNullOrEmpty(proto.name))
+                    for (int i = 0; i < protos.Length; i++)
                     {
-                        Items.Add(proto);
+                        ItemProto proto = protos[i];
+                        if (proto == null || proto.ID <= 0 || string.IsNullOrEmpty(proto.name))
+                        {
+                            continue;
+                        }
+
+                        List<ItemProto> group;
+                        if (!groups.TryGetValue(proto.Type, out group))
+                        {
+                            group = new List<ItemProto>();
+                            groups[proto.Type] = group;
+                        }
+
+                        group.Add(proto);
                     }
                 }
-
-                Items.Sort(CompareItems);
             }
             catch (Exception e)
             {
                 Log.LogWarning("[ModSettings] item list: could not read LDB.items: " + e.Message);
             }
-        }
 
-        private static void RebuildList(RectTransform content)
-        {
-            if (content == null)
+            for (int i = 0; i < CategoryOrder.Length; i++)
             {
-                return;
-            }
-
-            for (int i = content.childCount - 1; i >= 0; i--)
-            {
-                Transform child = content.GetChild(i);
-                child.SetParent(null, false);
-                UnityEngine.Object.Destroy(child.gameObject);
-            }
-
-            Toggles.Clear();
-            ToggleIds.Clear();
-
-            string query = _filter == null ? string.Empty : _filter.Trim();
-            float rowY = 4f;
-            int count = 0;
-
-            for (int i = 0; i < Items.Count; i++)
-            {
-                ItemProto proto = Items[i];
-
-                if (query.Length > 0)
+                List<ItemProto> items;
+                if (!groups.TryGetValue(CategoryOrder[i], out items) || items.Count == 0)
                 {
-                    string idText = proto.ID.ToString(CultureInfo.InvariantCulture);
-                    if (proto.name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
-                        && idText.IndexOf(query, StringComparison.Ordinal) < 0)
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
-                BuildRow(content, proto, rowY);
-                rowY += RowHeight;
-                count++;
-            }
+                items.Sort(CompareItems);
 
-            if (count == 0)
-            {
-                UiFactory.Label(content, Items.Count == 0
-                        ? "Item list unavailable. Type an ID below."
-                        : "No item matches this search.",
-                    8f, 4f, PanelWidth - 48f, 16, false, UiFactory.MutedColor);
-                rowY = 60f;
-            }
+                CategoryView category = new CategoryView();
+                category.Title = CategoryName(CategoryOrder[i]);
+                Categories.Add(category);
 
-            content.sizeDelta = new Vector2(0f, Mathf.Max(rowY + 8f, 438f));
+                RectTransform header = UiFactory.Panel(_content, "category", 0f, 0f, PanelWidth - 32f, HeaderHeight, false);
+                UiFactory.Label(header, category.Title, 8f, 0f, PanelWidth - 48f, 18, true, UiFactory.TextColor);
+                category.Header = header;
+
+                for (int j = 0; j < items.Count; j++)
+                {
+                    category.Rows.Add(BuildRow(items[j]));
+                }
+            }
         }
 
-        private static void BuildRow(RectTransform content, ItemProto proto, float rowY)
+        private static RowView BuildRow(ItemProto proto)
         {
+            RowView view = new RowView();
+            view.Proto = proto;
+
+            RectTransform row = UiFactory.Panel(_content, "row", 0f, 0f, PanelWidth - 32f, RowHeight, false);
+            view.Rect = row;
+
             Toggle toggle = null;
 
-            // Full-row hit area behind the icon/label; the checkbox stays on top.
-            UiFactory.InvisibleButton(content, "row", 8f, rowY, PanelWidth - 48f, 40f,
+            UiFactory.InvisibleButton(row, "hit", 0f, 0f, PanelWidth - 32f, 40f,
                 (UnityAction)delegate
                 {
                     if (toggle != null)
@@ -265,12 +281,12 @@ namespace DSP_Mod_Settings.Integration
                     }
                 });
 
-            UiFactory.Icon(content, "icon", 16f, rowY + 6f, IconSize, proto.iconSprite);
-            UiFactory.Label(content, proto.name + "  (" + proto.ID + ")",
-                56f, rowY + 10f, 600f, 16, false, UiFactory.TextColor);
+            UiFactory.Icon(row, "icon", 8f, 6f, IconSize, proto.iconSprite);
+            UiFactory.Label(row, proto.name + "  (" + proto.ID + ")",
+                48f, 10f, 610f, 16, false, UiFactory.TextColor);
 
             bool isOn = Selected.Contains(proto.ID);
-            toggle = UiFactory.CheckBox(content, PanelWidth - 84f, rowY + 2f, isOn, null);
+            toggle = UiFactory.CheckBox(row, PanelWidth - 84f, 2f, isOn, null);
 
             if (toggle != null)
             {
@@ -283,6 +299,73 @@ namespace DSP_Mod_Settings.Integration
                 Toggles.Add(toggle);
                 ToggleIds.Add(id);
             }
+
+            return view;
+        }
+
+        private static void ApplyFilter(string text)
+        {
+            if (_content == null)
+            {
+                return;
+            }
+
+            _filter = text ?? string.Empty;
+            string query = _filter.Trim();
+            float rowY = 4f;
+            int visible = 0;
+
+            for (int c = 0; c < Categories.Count; c++)
+            {
+                CategoryView category = Categories[c];
+                bool headerShown = false;
+
+                for (int r = 0; r < category.Rows.Count; r++)
+                {
+                    RowView row = category.Rows[r];
+                    bool match = query.Length == 0
+                        || row.Proto.name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    row.Rect.gameObject.SetActive(match);
+                    if (!match)
+                    {
+                        continue;
+                    }
+
+                    if (!headerShown)
+                    {
+                        category.Header.gameObject.SetActive(true);
+                        category.Header.anchoredPosition = new Vector2(0f, -rowY);
+                        rowY += HeaderHeight;
+                        headerShown = true;
+                    }
+
+                    row.Rect.anchoredPosition = new Vector2(0f, -rowY);
+                    rowY += RowHeight;
+                    visible++;
+                }
+
+                if (!headerShown)
+                {
+                    category.Header.gameObject.SetActive(false);
+                }
+            }
+
+            if (_emptyRow != null)
+            {
+                bool showEmpty = visible == 0;
+                _emptyRow.gameObject.SetActive(showEmpty);
+                if (showEmpty)
+                {
+                    _emptyRow.anchoredPosition = new Vector2(0f, -rowY);
+                    _emptyText.text = Categories.Count == 0
+                        ? "Item list unavailable. Type an ID below."
+                        : "No item matches this search.";
+                    rowY += 30f;
+                }
+            }
+
+            _content.sizeDelta = new Vector2(0f, Mathf.Max(rowY + 8f, 438f));
         }
 
         private static void OnToggle(int id, bool on)
@@ -398,6 +481,11 @@ namespace DSP_Mod_Settings.Integration
             }
 
             return page;
+        }
+
+        private static string CategoryName(EItemType type)
+        {
+            return type == EItemType.Unknown ? "Other" : type.ToString();
         }
 
         private static int CompareItems(ItemProto a, ItemProto b)

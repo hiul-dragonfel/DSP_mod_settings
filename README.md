@@ -13,7 +13,8 @@ right pane shows, for the selected mod:
   selector: one row per item with its icon, name and a vanilla checkbox
   (exclusive for a single id, multiple for a plural name or an existing
   comma-separated value), plus a direct ID field and Apply/Cancel.
-  Clicking the row toggles it; the Search field filters names and IDs.
+  Items are grouped by category, clicking a row toggles it, and the Search
+  field filters item names live.
 
 A fixed banner above the list states that changes are written to the `.cfg`
 immediately but need a **game restart** to take effect — most mods read their
