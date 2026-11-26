@@ -20,6 +20,12 @@ namespace DSP_Mod_Settings.Integration
     /// </summary>
     internal sealed class KeyCaptureBehaviour : MonoBehaviour
     {
+        /// <summary>
+        /// Structured capture for a config entry: the main key plus which
+        /// modifier keys were held. The explicit API path keeps its string form.
+        /// </summary>
+        internal delegate void KeyCaptureSink(KeyCode key, bool ctrl, bool alt, bool shift);
+
         private const string Prompt = "Press a key... (Esc cancels)";
         private const string Empty = "\u2014";
 
@@ -27,6 +33,8 @@ namespace DSP_Mod_Settings.Integration
         private static KeyCode[] _keys;
 
         private RegistrationRegistry.RegisteredOption _option;
+        private KeyCaptureSink _sink;
+        private Func<string> _read;
         private Text _caption;
         private bool _armed;
         private bool _combination;
@@ -39,12 +47,39 @@ namespace DSP_Mod_Settings.Integration
                 return;
             }
 
+            Begin(option, null, null, combination, caption);
+        }
+
+        /// <summary>
+        /// Arms a capture that reports the structured key instead of a string.
+        /// <paramref name="read"/> returns the value to redraw after a capture or
+        /// a cancel, so a config entry keeps its own display format.
+        /// </summary>
+        public void Arm(KeyCaptureSink sink, Func<string> read, bool combination, Text caption)
+        {
+            if (sink == null)
+            {
+                return;
+            }
+
+            Begin(null, sink, read, combination, caption);
+        }
+
+        private void Begin(
+            RegistrationRegistry.RegisteredOption option,
+            KeyCaptureSink sink,
+            Func<string> read,
+            bool combination,
+            Text caption)
+        {
             if (_active != null && _active != this)
             {
                 _active.Cancel();
             }
 
             _option = option;
+            _sink = sink;
+            _read = read;
             _combination = combination;
             _caption = caption;
             _armed = true;
@@ -104,11 +139,22 @@ namespace DSP_Mod_Settings.Integration
                 return;
             }
 
-            string value = _combination ? Combination(captured) : captured.ToString();
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            bool alt = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
-            if (_option != null && _option.TryWriteText(value) && Log != null)
+            if (_option != null)
             {
-                Log.LogInfo("[ModSettings] captured '" + value + "' for " + _option.Label);
+                string value = _combination ? Combination(captured, ctrl, alt, shift) : captured.ToString();
+
+                if (_option.TryWriteText(value) && Log != null)
+                {
+                    Log.LogInfo("[ModSettings] captured '" + value + "' for " + _option.Label);
+                }
+            }
+            else if (_sink != null)
+            {
+                _sink(captured, ctrl, alt, shift);
             }
 
             Cancel();
@@ -121,17 +167,33 @@ namespace DSP_Mod_Settings.Integration
         /// </summary>
         private void Cancel()
         {
-            if (_caption != null && _option != null)
+            if (_caption != null)
             {
-                string current;
-                if (_option.TryReadText(out current))
+                string current = null;
+
+                if (_read != null)
                 {
-                    _caption.text = string.IsNullOrEmpty(current) ? Empty : current;
+                    try
+                    {
+                        current = _read();
+                    }
+                    catch (Exception)
+                    {
+                        current = null;
+                    }
                 }
+                else if (_option != null)
+                {
+                    _option.TryReadText(out current);
+                }
+
+                _caption.text = string.IsNullOrEmpty(current) ? Empty : current;
             }
 
             _armed = false;
             _option = null;
+            _sink = null;
+            _read = null;
             _caption = null;
 
             if (_active == this)
@@ -148,6 +210,8 @@ namespace DSP_Mod_Settings.Integration
 
             _armed = false;
             _option = null;
+            _sink = null;
+            _read = null;
             _caption = null;
 
             if (_active == this)
@@ -156,20 +220,20 @@ namespace DSP_Mod_Settings.Integration
             }
         }
 
-        private static string Combination(KeyCode key)
+        private static string Combination(KeyCode key, bool ctrl, bool alt, bool shift)
         {
             string prefix = string.Empty;
-            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+            if (ctrl)
             {
                 prefix += "Ctrl+";
             }
 
-            if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))
+            if (alt)
             {
                 prefix += "Alt+";
             }
 
-            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+            if (shift)
             {
                 prefix += "Shift+";
             }

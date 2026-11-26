@@ -165,6 +165,16 @@ namespace DSP_Mod_Settings.Integration
         {
             Type type = entry.SettingType;
 
+            if (type == typeof(KeyCode))
+            {
+                return CaptureRow(parent, key, entry, y, false);
+            }
+
+            if (type == typeof(KeyboardShortcut))
+            {
+                return CaptureRow(parent, key, entry, y, true);
+            }
+
             if (type == typeof(bool))
             {
                 return BoolRow(parent, key, entry, y);
@@ -201,6 +211,95 @@ namespace DSP_Mod_Settings.Integration
 
             // The vanilla checkbox is 40x40, so a boolean row is 40 px tall.
             return y + UiFactory.ToggleRowHeight;
+        }
+
+        /// <summary>
+        /// A Unity KeyCode entry (CommonAPI's icon-shot button, and every
+        /// setting BepInEx declares as KeyCode). Without this branch it fell
+        /// through to the enum cycle button, which meant clicking through the
+        /// whole KeyCode enum to reach a shortcut.
+        /// </summary>
+        private static float CaptureRow(Transform parent, string key, ConfigEntryBase entry, float y, bool combination)
+        {
+            UiFactory.Label(parent, key, 16f, y + 5f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            Button button = UiFactory.Button(parent, KeyDisplay(entry), ControlX, y + 2f, ControlWidth, 26f, null);
+            if (button == null)
+            {
+                return y + RowHeight;
+            }
+
+            Text caption = button.GetComponentInChildren<Text>();
+            KeyCaptureBehaviour capture = button.gameObject.AddComponent<KeyCaptureBehaviour>();
+
+            button.onClick.AddListener((UnityAction)delegate
+            {
+                capture.Arm(
+                    delegate (KeyCode main, bool ctrl, bool alt, bool shift)
+                    {
+                        if (combination)
+                        {
+                            WriteShortcut(entry, main, ctrl, alt, shift);
+                        }
+                        else
+                        {
+                            Write(entry, main);
+                        }
+                    },
+                    delegate { return KeyDisplay(entry); },
+                    combination,
+                    caption);
+            });
+
+            return y + RowHeight;
+        }
+
+        private static string KeyDisplay(ConfigEntryBase entry)
+        {
+            if (entry == null)
+            {
+                return "Not set";
+            }
+
+            object value = entry.BoxedValue;
+            if (value == null)
+            {
+                return "Not set";
+            }
+
+            string text = value.ToString();
+            return string.IsNullOrEmpty(text) ? "Not set" : text;
+        }
+
+        /// <summary>
+        /// Rebuilds a BepInEx KeyboardShortcut from the captured key and the
+        /// held modifiers. BepInEx itself serialises it as "Main + Modifier".
+        /// </summary>
+        private static void WriteShortcut(
+            ConfigEntryBase entry, KeyCode main, bool ctrl, bool alt, bool shift)
+        {
+            if (main == KeyCode.None)
+            {
+                return;
+            }
+
+            List<KeyCode> modifiers = new List<KeyCode>();
+            if (ctrl)
+            {
+                modifiers.Add(KeyCode.LeftControl);
+            }
+
+            if (alt)
+            {
+                modifiers.Add(KeyCode.LeftAlt);
+            }
+
+            if (shift)
+            {
+                modifiers.Add(KeyCode.LeftShift);
+            }
+
+            Write(entry, new KeyboardShortcut(main, modifiers.ToArray()));
         }
 
         /// <summary>Integer/number bounded by an AcceptableValueRange: slider + field.</summary>

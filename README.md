@@ -6,8 +6,8 @@ right pane shows, for the selected mod:
 
 - name, GUID, version and assembly file;
 - every setting the mod registered in its BepInEx config file, grouped by
-  section, **editable in place** (checkbox, slider + field, value cycle, or
-  text field depending on the declared type).
+  section, **editable in place** (checkbox, key/shortcut capture, slider +
+  field, value cycle, or text field depending on the declared type).
 
 A fixed banner above the list states that changes are written to the `.cfg`
 immediately but need a **game restart** to take effect — most mods read their
@@ -184,3 +184,6 @@ read the version from the manifest, the plugin attributes from the code.
   run past the bottom edge (the original extraction has the same limit).
 - Only the plugin's default `ConfigFile` (`BaseUnityPlugin.Config`) is shown;
   a mod that creates extra `ConfigFile` instances will not have them listed.
+- CommonAPI's custom key binds (`BepInEx/config/CommonAPI/keybinds`) are not
+  BepInEx config entries; they are not listed. Ordinary `KeyCode` and
+  `KeyboardShortcut` entries are, and render as capture buttons.
