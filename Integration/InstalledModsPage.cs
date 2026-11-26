@@ -291,14 +291,24 @@ namespace DSP_Mod_Settings.Integration
             {
                 Log.LogWarning("[ModSettings] id field clicked: " + key + (list ? " (list)" : string.Empty));
 
-                int current;
-                UiFactory.TryGetItemId(entry.BoxedValue, out current);
+                int[] currentIds;
+                if (list)
+                {
+                    currentIds = ParseIds(entry.BoxedValue);
+                }
+                else
+                {
+                    int current;
+                    currentIds = UiFactory.TryGetItemId(entry.BoxedValue, out current) && current > 0
+                        ? new int[] { current }
+                        : new int[0];
+                }
 
-                ItemListWindow.Open(parent, current, delegate (int picked)
+                ItemListWindow.Open(parent, list, currentIds, delegate (int[] picked)
                 {
                     if (list)
                     {
-                        Write(entry, AppendId(entry.BoxedValue, picked));
+                        Write(entry, JoinIds(picked));
                         if (caption != null)
                         {
                             caption.text = IdListCaption(entry.BoxedValue);
@@ -306,7 +316,9 @@ namespace DSP_Mod_Settings.Integration
                     }
                     else
                     {
-                        Write(entry, picked);
+                        int pickedId = picked != null && picked.Length > 0 ? picked[0] : 0;
+                        Write(entry, pickedId);
+
                         int now;
                         if (UiFactory.TryGetItemId(entry.BoxedValue, out now) && caption != null)
                         {
@@ -367,22 +379,37 @@ namespace DSP_Mod_Settings.Integration
             return SplitIds(text).Count + " id(s): " + preview;
         }
 
-        private static string AppendId(object value, int picked)
+        private static int[] ParseIds(object value)
         {
-            string text = value as string;
-            List<string> tokens = SplitIds(text);
-            string wanted = picked.ToString(CultureInfo.InvariantCulture);
+            List<string> tokens = SplitIds(value as string);
+            List<int> ids = new List<int>();
 
             for (int i = 0; i < tokens.Count; i++)
             {
-                if (string.Equals(tokens[i], wanted, StringComparison.Ordinal))
+                int id;
+                if (int.TryParse(tokens[i], out id) && id > 0)
                 {
-                    return text;
+                    ids.Add(id);
                 }
             }
 
-            tokens.Add(wanted);
-            return string.Join(",", tokens.ToArray());
+            return ids.ToArray();
+        }
+
+        private static string JoinIds(int[] ids)
+        {
+            if (ids == null || ids.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            string[] parts = new string[ids.Length];
+            for (int i = 0; i < ids.Length; i++)
+            {
+                parts[i] = ids[i].ToString(CultureInfo.InvariantCulture);
+            }
+
+            return string.Join(",", parts);
         }
 
         /// <summary>

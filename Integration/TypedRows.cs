@@ -82,14 +82,17 @@ namespace DSP_Mod_Settings.Integration
                 float value;
                 int current = option.TryReadNumber(out value) ? (int)value : 0;
 
-                ItemListWindow.Open(parent, current, delegate (int picked)
-                {
-                    option.TryWriteNumber(picked);
-                    if (caption != null)
+                ItemListWindow.Open(parent, false,
+                    current > 0 ? new int[] { current } : new int[0],
+                    delegate (int[] picked)
                     {
-                        caption.text = UiFactory.ItemName(picked);
-                    }
-                });
+                        int pickedId = picked != null && picked.Length > 0 ? picked[0] : 0;
+                        option.TryWriteNumber(pickedId);
+                        if (caption != null)
+                        {
+                            caption.text = UiFactory.ItemName(pickedId);
+                        }
+                    });
             });
 
             return y + InstalledModsPage.RowHeight;

@@ -13,16 +13,28 @@ namespace DSP_Mod_Settings.Integration
     /// The game's UIItemPicker lives under "In Game" and is unavailable while
     /// the options window is open from the main menu; moving or force-opening
     /// it also disturbed the game's shutdown. This window only uses LDB.items
-    /// (names and IDs) and a direct ID field, so it works everywhere.
+    /// (icons, names and IDs) and a direct ID field, so it works everywhere.
+    ///
+    /// Each row is icon + name + vanilla checkbox. A single-id setting uses
+    /// exclusive checkboxes; a plural/list setting uses multiple checkboxes.
     /// </summary>
     internal static class ItemListWindow
     {
         private const float PanelWidth = 760f;
         private const float PanelHeight = 600f;
+        private const float RowHeight = 44f;
+        private const float IconSize = 32f;
 
         private static GameObject _root;
+        private static bool _multiSelect;
+        private static UnityAction<int[]> _onPicked;
+        private static readonly List<Toggle> Toggles = new List<Toggle>();
+        private static readonly List<int> ToggleIds = new List<int>();
+        private static readonly List<int> ExtraIds = new List<int>();
+        private static bool _syncing;
 
-        public static void Open(Transform owner, int selectedId, UnityAction<int> onPicked)
+        public static void Open(
+            Transform owner, bool multiSelect, int[] selectedIds, UnityAction<int[]> onPicked)
         {
             Close();
 
@@ -34,6 +46,27 @@ namespace DSP_Mod_Settings.Integration
             if (parent == null)
             {
                 return;
+            }
+
+            _multiSelect = multiSelect;
+            _onPicked = onPicked;
+
+            HashSet<int> selected = new HashSet<int>();
+            if (selectedIds != null)
+            {
+                for (int i = 0; i < selectedIds.Length; i++)
+                {
+                    if (selectedIds[i] > 0)
+                    {
+                        selected.Add(selectedIds[i]);
+                    }
+                }
+            }
+
+            // Preserved on Apply when the id is not present in LDB.items.
+            foreach (int id in selected)
+            {
+                ExtraIds.Add(id);
             }
 
             RectTransform parentRect = parent as RectTransform;
@@ -68,11 +101,12 @@ namespace DSP_Mod_Settings.Integration
                 panelImage.raycastTarget = true;
             }
 
-            UiFactory.Label(panel, "Select an item", 16f, 10f, 500f, 20, true, UiFactory.TextColor);
+            UiFactory.Label(panel, multiSelect ? "Select items" : "Select an item",
+                16f, 10f, 500f, 20, true, UiFactory.TextColor);
             UiFactory.Button(panel, "X", PanelWidth - 44f, 8f, 28f, 28f, (UnityAction)Close);
 
             RectTransform content;
-            UiFactory.ScrollView(panel, "list", 16f, 48f, PanelWidth - 32f, 470f, out content);
+            UiFactory.ScrollView(panel, "list", 16f, 48f, PanelWidth - 32f, 478f, out content);
 
             float rowY = 4f;
             int count = 0;
@@ -97,11 +131,33 @@ namespace DSP_Mod_Settings.Integration
                     for (int i = 0; i < items.Count; i++)
                     {
                         ItemProto captured = items[i];
-                        UiFactory.Button(content, captured.name + "  (" + captured.ID + ")",
-                            8f, rowY, PanelWidth - 48f, 26f,
-                            (UnityAction)delegate { Select(captured.ID, onPicked); },
-                            captured.ID == selectedId);
-                        rowY += 28f;
+                        bool isOn = selected.Contains(captured.ID);
+
+                        UiFactory.Icon(content, "icon", 8f, rowY + 6f, IconSize, captured.iconSprite);
+                        UiFactory.Label(content, captured.name + "  (" + captured.ID + ")",
+                            48f, rowY + 10f, 610f, 16, false, UiFactory.TextColor);
+
+                        Toggle toggle = UiFactory.CheckBox(content,
+                            PanelWidth - 84f, rowY + 2f, isOn, null);
+
+                        if (toggle != null)
+                        {
+                            int id = captured.ID;
+                            toggle.onValueChanged.AddListener((UnityAction<bool>)delegate (bool on)
+                            {
+                                OnToggle(id, on);
+                            });
+
+                            Toggles.Add(toggle);
+                            ToggleIds.Add(id);
+
+                            if (isOn)
+                            {
+                                ExtraIds.Remove(id);
+                            }
+                        }
+
+                        rowY += RowHeight;
                         count++;
                     }
                 }
@@ -118,19 +174,20 @@ namespace DSP_Mod_Settings.Integration
                 rowY = 60f;
             }
 
-            content.sizeDelta = new Vector2(0f, Mathf.Max(rowY + 8f, 470f));
+            content.sizeDelta = new Vector2(0f, Mathf.Max(rowY + 8f, 478f));
 
-            UiFactory.Label(panel, "ID", 16f, 528f, 28f, 16, false, UiFactory.MutedColor);
-            InputField idField = UiFactory.TextField(panel, "id", 48f, 524f, 120f, 28f,
-                selectedId.ToString());
-            UiFactory.Button(panel, "Use ID", 180f, 524f, 90f, 28f, (UnityAction)delegate
+            string idText = !multiSelect && selectedIds != null && selectedIds.Length > 0
+                ? selectedIds[0].ToString()
+                : string.Empty;
+
+            UiFactory.Label(panel, "ID", 16f, 544f, 28f, 16, false, UiFactory.MutedColor);
+            InputField idField = UiFactory.TextField(panel, "id", 48f, 540f, 120f, 28f, idText);
+            UiFactory.Button(panel, "Use ID", 180f, 540f, 90f, 28f, (UnityAction)delegate
             {
-                int parsed;
-                if (int.TryParse(idField.text, out parsed))
-                {
-                    Select(parsed, onPicked);
-                }
+                UseId(idField);
             });
+            UiFactory.Button(panel, "Apply", 560f, 540f, 88f, 28f, (UnityAction)Apply);
+            UiFactory.Button(panel, "Cancel", 656f, 540f, 88f, 28f, (UnityAction)Close);
 
             ItemListWatcher watcher = blocker.gameObject.AddComponent<ItemListWatcher>();
             watcher.SetOwner(FindOwnerPage(owner));
@@ -146,16 +203,104 @@ namespace DSP_Mod_Settings.Integration
             }
 
             _root = null;
+            _onPicked = null;
+            Toggles.Clear();
+            ToggleIds.Clear();
+            ExtraIds.Clear();
+            _syncing = false;
         }
 
-        private static void Select(int id, UnityAction<int> onPicked)
+        private static void OnToggle(int id, bool on)
         {
+            if (_syncing || _multiSelect || !on)
+            {
+                return;
+            }
+
+            // Single-id setting: checkboxes behave like radio buttons.
+            _syncing = true;
+            for (int i = 0; i < Toggles.Count; i++)
+            {
+                Toggle toggle = Toggles[i];
+                if (toggle != null && ToggleIds[i] != id && toggle.isOn)
+                {
+                    toggle.isOn = false;
+                }
+            }
+
+            _syncing = false;
+        }
+
+        private static void Apply()
+        {
+            List<int> ids = new List<int>();
+
+            for (int i = 0; i < Toggles.Count; i++)
+            {
+                if (Toggles[i] != null && Toggles[i].isOn)
+                {
+                    ids.Add(ToggleIds[i]);
+                }
+            }
+
+            for (int i = 0; i < ExtraIds.Count; i++)
+            {
+                if (!ids.Contains(ExtraIds[i]))
+                {
+                    ids.Add(ExtraIds[i]);
+                }
+            }
+
+            if (!_multiSelect && ids.Count > 1)
+            {
+                ids.RemoveRange(1, ids.Count - 1);
+            }
+
+            UnityAction<int[]> callback = _onPicked;
+            int[] result = ids.ToArray();
+
             Close();
 
-            if (onPicked != null)
+            if (callback != null)
             {
-                onPicked(id);
+                callback(result);
             }
+        }
+
+        private static void UseId(InputField field)
+        {
+            int parsed;
+            if (field == null || !int.TryParse(field.text, out parsed))
+            {
+                return;
+            }
+
+            if (!_multiSelect)
+            {
+                UnityAction<int[]> callback = _onPicked;
+                Close();
+                if (callback != null)
+                {
+                    callback(new int[] { parsed });
+                }
+
+                return;
+            }
+
+            int index = ToggleIds.IndexOf(parsed);
+            if (index >= 0)
+            {
+                if (Toggles[index] != null)
+                {
+                    Toggles[index].isOn = true;
+                }
+            }
+            else if (parsed > 0 && !ExtraIds.Contains(parsed))
+            {
+                ExtraIds.Add(parsed);
+            }
+
+            Apply();
         }
 
         private static Transform FindOwnerPage(Transform owner)

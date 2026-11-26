@@ -907,6 +907,28 @@ namespace DSP_Mod_Settings.Integration
             return rect;
         }
 
+        /// <summary>
+        /// A sprite at an absolute position, for item icons in a list row.
+        /// The rect is always reserved; a missing sprite leaves it invisible.
+        /// </summary>
+        public static Image Icon(Transform parent, string name, float x, float y, float size, Sprite sprite)
+        {
+            RectTransform rect = Rect(parent, name, x, y, size, size);
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.sprite = sprite;
+            image.type = Image.Type.Simple;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+
+            if (sprite == null)
+            {
+                image.enabled = false;
+            }
+
+            return image;
+        }
+
         public static Text Label(Transform parent, string text, float x, float y, float width, int size = 0, bool bold = false, Color? color = null)
         {
             int resolved = size > 0 ? size : FontSize;
