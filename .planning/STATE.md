@@ -4,10 +4,10 @@ current_phase: 2
 current_phase_name: Explicit exposure API
 status: planning
 stopped_at: GSD planning scaffold created
-last_updated: "2026-11-26T13:14:11.889Z"
+last_updated: "2026-11-26T21:46:19+01:00"
 last_activity: 2026-11-26
-last_activity_desc: "Completed quick task 261126-jid: Explicit exposure API with tab/group hierarchy and typed controls"
-state_head: 2cd3b679aa7739c229783e26dc161e52cd83e4e5
+last_activity_desc: "Completed quick task 261126-u7y: widened the Installed Mods left nav column to 290px"
+state_head: aa6b24c46ed07b2c8a6f50599e3bd976076f8d2f
 progress:
   total_phases: 2
   completed_phases: 1
@@ -31,7 +31,7 @@ inside the game, without that mod writing any UI code.
 Phase: 2 of 2 (Explicit exposure API)
 Plan: 0 of 1 in current phase
 Status: Ready to plan
-Last activity: 2026-11-26 - Completed quick task 261126-jid: Explicit exposure API with tab/group hierarchy and typed controls
+Last activity: 2026-11-26 - Completed quick task 261126-u7y: widened the Installed Mods left nav column to 290px
 
 Progress: [█████░░░░░] 50%
 
@@ -72,6 +72,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261126-jid | Explicit exposure API: tabs, groups and typed controls | 2026-11-26 | 2cd3b67 | [261126-jid-explicit-exposure-api-tabs-groups-typed-](./quick/261126-jid-explicit-exposure-api-tabs-groups-typed-/) |
+| 261126-u7y | Widen the Installed Mods left nav column from 190px to 290px | 2026-11-26 | aa6b24c | [261126-u7y-widen-the-installed-mods-left-nav-column](./quick/261126-u7y-widen-the-installed-mods-left-nav-column/) |
 
 ## Deferred Items
 
