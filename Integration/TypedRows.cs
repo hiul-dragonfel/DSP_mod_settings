@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
+using GameComboBox = UnityEngine.UI.Youthcat.UIComboBox;
 using static DSP_Mod_Settings.DSP_Mod_Settings_Plugin;
 
 namespace DSP_Mod_Settings.Integration
@@ -197,8 +198,9 @@ namespace DSP_Mod_Settings.Integration
         }
 
         /// <summary>
-        /// One button that cycles the supplied string array, like the legacy
-        /// CycleRow. Values are strings owned by the mod, not config entries.
+        /// The game's own ComboBox for a registered selection. Falls back to a
+        /// cycle button when the vanilla ComboBox could not be cloned. Values
+        /// are strings owned by the mod, not config entries.
         /// </summary>
         private static float SelectionRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
         {
@@ -219,6 +221,26 @@ namespace DSP_Mod_Settings.Integration
                 current = null;
             }
 
+            int selected = IndexOf(choices, current);
+
+            GameComboBox combo = UiFactory.Dropdown(parent,
+                InstalledModsPage.ControlX, y, InstalledModsPage.ControlWidth, 30f,
+                choices, selected,
+                delegate (int index)
+                {
+                    if (index >= 0 && index < choices.Length)
+                    {
+                        option.TryWriteText(choices[index]);
+                    }
+                });
+
+            if (combo != null)
+            {
+                return y + InstalledModsPage.RowHeight;
+            }
+
+            // Fallback: the previous cycle button, used only when the vanilla
+            // ComboBox is unavailable.
             Button button = UiFactory.Button(parent, Display(current), InstalledModsPage.ControlX, y + 2f,
                 InstalledModsPage.ControlWidth, 26f, null);
             if (button == null)

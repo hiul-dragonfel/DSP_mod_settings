@@ -6,8 +6,8 @@ right pane shows, for the selected mod:
 
 - name, GUID, version and assembly file;
 - every setting the mod registered in its BepInEx config file, grouped by
-  section, **editable in place** (checkbox, key/shortcut capture, slider +
-  field, value cycle, or text field depending on the declared type).
+  section, **editable in place** (checkbox, key/shortcut capture, game
+  dropdown, slider + field, or text field depending on the declared type).
 
 A fixed banner above the list states that changes are written to the `.cfg`
 immediately but need a **game restart** to take effect — most mods read their
@@ -99,7 +99,7 @@ chain above cannot throw inside another mod's plugin load.
 | `range(int)` | `IntRange` | slider + field, whole numbers | `int` | number, clamped to the range |
 | `range(float)` | `FloatRange` | slider + field | `float` | number, clamped to the range |
 | `text` | `Text` | free-text field, written on end-edit | `string` | the text |
-| `selection` | `Selection` | button that cycles the supplied array | `string` | one entry of the array |
+| `selection` | `Selection` | the game's ComboBox (dropdown) | `string` | one entry of the array |
 | `key` | `Key` | capture button | `string` | `UnityEngine.KeyCode` name |
 | `keyCombination` | `KeyCombination` | capture button | `string` | modifier prefix + `KeyCode` name |
 
@@ -187,3 +187,5 @@ read the version from the manifest, the plugin attributes from the code.
 - CommonAPI's custom key binds (`BepInEx/config/CommonAPI/keybinds`) are not
   BepInEx config entries; they are not listed. Ordinary `KeyCode` and
   `KeyboardShortcut` entries are, and render as capture buttons.
+- `selection` rows clone the vanilla `ComboBox`; if it cannot be found on the
+  page, they fall back to a cycle button.

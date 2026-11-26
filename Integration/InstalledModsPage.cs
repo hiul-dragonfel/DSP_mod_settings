@@ -9,6 +9,7 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
+using GameComboBox = UnityEngine.UI.Youthcat.UIComboBox;
 using static DSP_Mod_Settings.DSP_Mod_Settings_Plugin;
 
 namespace DSP_Mod_Settings.Integration
@@ -195,10 +196,43 @@ namespace DSP_Mod_Settings.Integration
             List<object> options = GetOptions(entry);
             if (options.Count > 0)
             {
-                return CycleRow(parent, key, entry, options, y);
+                return OptionsRow(parent, key, entry, options, y);
             }
 
             return TextRow(parent, key, entry, y);
+        }
+
+        /// <summary>
+        /// Enum or AcceptableValueList: the game's own ComboBox. Falls back to
+        /// the cycle button only when the vanilla ComboBox could not be cloned.
+        /// </summary>
+        private static float OptionsRow(
+            Transform parent, string key, ConfigEntryBase entry, List<object> options, float y)
+        {
+            string[] labels = new string[options.Count];
+            for (int i = 0; i < options.Count; i++)
+            {
+                labels[i] = ToDisplay(options[i]);
+            }
+
+            int selected = IndexOf(options, entry.BoxedValue);
+
+            GameComboBox combo = UiFactory.Dropdown(parent, ControlX, y, ControlWidth, 30f, labels, selected,
+                delegate (int index)
+                {
+                    if (index >= 0 && index < options.Count)
+                    {
+                        Write(entry, options[index]);
+                    }
+                });
+
+            if (combo == null)
+            {
+                return CycleRow(parent, key, entry, options, y);
+            }
+
+            UiFactory.Label(parent, key, 16f, y + 5f, LabelWidth, 15, false, UiFactory.MutedColor);
+            return y + RowHeight;
         }
 
         private static float BoolRow(Transform parent, string key, ConfigEntryBase entry, float y)

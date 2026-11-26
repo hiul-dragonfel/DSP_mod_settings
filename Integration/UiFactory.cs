@@ -4,6 +4,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
+using GameComboBox = UnityEngine.UI.Youthcat.UIComboBox;
 using static DSP_Mod_Settings.DSP_Mod_Settings_Plugin;
 
 namespace DSP_Mod_Settings.Integration
@@ -61,6 +62,10 @@ namespace DSP_Mod_Settings.Integration
         private static Sprite _toggleOffSprite;
         private static Image.Type _toggleImageType = Image.Type.Simple;
         private static Color? _toggleImageColor;
+
+        // Hidden clone of the vanilla ComboBox, used as the template for every
+        // selection row. Created while the cloned page still holds its controls.
+        private static GameObject _comboBoxTemplate;
         private static Color? _labelTint;
         private static Color? _handleTextTint;
 
@@ -267,6 +272,8 @@ namespace DSP_Mod_Settings.Integration
             }
 
             AdoptToggleSprites(roots);
+
+            AdoptDropdownTemplate(roots);
 
             GameObject tabLine = FindObject("Top Windows/Option Window/tab-line", "Option Window/tab-line");
             if (!AdoptButtonStyle(FindWindow(page)))
@@ -505,6 +512,143 @@ namespace DSP_Mod_Settings.Integration
             Log.LogWarning("[ModSettings] checkbox sprites: " + found + " UIToggle(s) seen, adopted="
                 + (_toggleOnSprite != null)
                 + (_toggleOnSprite != null ? " (" + _toggleOnSprite.name + " / " + _toggleOffSprite.name + ")" : string.Empty));
+        }
+
+        /// <summary>
+        /// Clones the vanilla ComboBox once, while the cloned page still holds
+        /// it. Every selection row instantiates this hidden template, so the
+        /// dropdown keeps the game's own button, arrow, popup, item rows and
+        /// scrollbar instead of approximating them.
+        /// </summary>
+        private static void AdoptDropdownTemplate(Transform[] roots)
+        {
+            if (_comboBoxTemplate != null)
+            {
+                return;
+            }
+
+            GameComboBox sample = FindIn<GameComboBox>(roots);
+            if (sample == null)
+            {
+                Log.LogWarning("[ModSettings] no ComboBox on the vanilla page; selections fall back to a cycle button");
+                return;
+            }
+
+            try
+            {
+                GameObject template = UnityEngine.Object.Instantiate(sample.gameObject);
+                template.name = "modsettings-combo-template";
+                template.SetActive(false);
+                UnityEngine.Object.DontDestroyOnLoad(template);
+                _comboBoxTemplate = template;
+                Log.LogWarning("[ModSettings] dropdown: vanilla ComboBox cloned as the selection template");
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning("[ModSettings] could not clone the vanilla ComboBox: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Instantiates the vanilla ComboBox template as a selection control.
+        /// Returns null when the template is unavailable, so callers can fall
+        /// back to the cycle button.
+        /// </summary>
+        public static GameComboBox Dropdown(
+            Transform parent,
+            float x,
+            float y,
+            float width,
+            float height,
+            string[] options,
+            int selectedIndex,
+            UnityAction<int> onChanged)
+        {
+            if (parent == null || options == null || options.Length == 0 || _comboBoxTemplate == null)
+            {
+                return null;
+            }
+
+            GameObject clone;
+            try
+            {
+                clone = UnityEngine.Object.Instantiate(_comboBoxTemplate, parent, false);
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning("[ModSettings] could not create a dropdown: " + e.Message);
+                return null;
+            }
+
+            clone.name = "dropdown";
+
+            RectTransform rect = clone.GetComponent<RectTransform>();
+            if (rect != null)
+            {
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(x, -y);
+                rect.sizeDelta = new Vector2(width, height);
+                rect.localScale = Vector3.one;
+                rect.localRotation = Quaternion.identity;
+            }
+
+            GameComboBox combo = clone.GetComponent<GameComboBox>();
+            if (combo == null)
+            {
+                UnityEngine.Object.Destroy(clone);
+                return null;
+            }
+
+            // Set before OnEnable so the combo keeps our width and shows the
+            // label instead of an editable input field.
+            combo.autoWidth = false;
+            combo.allowInputText = false;
+
+            DropdownCleanup cleanup = clone.AddComponent<DropdownCleanup>();
+            cleanup.Group = combo.dropdownGroup;
+
+            clone.SetActive(true);
+
+            // Option labels are raw (enum names, config values); they must not
+            // go through the game's localization table.
+            combo.SetTranslator(IdentityText);
+
+            // Keep the popup outside the page's masked scroll view. The vanilla
+            // component reparents only its dropdown group while it is open.
+            Canvas canvas = parent.GetComponentInParent<Canvas>();
+            RectTransform canvasRect = canvas == null ? null : canvas.transform as RectTransform;
+            if (canvasRect != null)
+            {
+                combo.stayOnTop = GameComboBox.EStayOnTop.MoveDropdown;
+                combo.targetTransform = canvasRect;
+            }
+            else
+            {
+                combo.stayOnTop = GameComboBox.EStayOnTop.None;
+            }
+
+            combo.ClearEntries();
+            for (int i = 0; i < options.Length; i++)
+            {
+                combo.AddEntry(new GameComboBox.EntryData(options[i]));
+            }
+
+            // Before subscribing: assigning selectedIndex fires the change event.
+            combo.selectedIndex = selectedIndex;
+
+            if (onChanged != null)
+            {
+                combo.onSelectedIndexChange += delegate (int index) { onChanged(index); };
+            }
+
+            return combo;
+        }
+
+        private static string IdentityText(string text)
+        {
+            return text;
         }
 
         public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
