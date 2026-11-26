@@ -291,7 +291,10 @@ namespace DSP_Mod_Settings.Integration
             {
                 Log.LogWarning("[ModSettings] id field clicked: " + key + (list ? " (list)" : string.Empty));
 
-                UiFactory.PickItem(delegate (int picked)
+                int current;
+                UiFactory.TryGetItemId(entry.BoxedValue, out current);
+
+                ItemListWindow.Open(parent, current, delegate (int picked)
                 {
                     if (list)
                     {

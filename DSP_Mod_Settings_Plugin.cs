@@ -58,9 +58,8 @@ namespace DSP_Mod_Settings
         {
             try
             {
-                // A picker left open (and, previously, reparented) could hang
-                // the shutdown after GameData.Destroy().
-                UiFactory.CloseItemPicker();
+                // A selector left open must not survive the UI teardown.
+                ItemListWindow.Close();
             }
             catch (Exception e)
             {

@@ -117,6 +117,9 @@ namespace DSP_Mod_Settings.Integration
                 return;
             }
 
+            // A modal item selector belongs to the page being replaced.
+            ItemListWindow.Close();
+
             for (int i = _scrollContent.childCount - 1; i >= 0; i--)
             {
                 Transform child = _scrollContent.GetChild(i);

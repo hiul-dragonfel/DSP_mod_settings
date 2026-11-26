@@ -79,7 +79,10 @@ namespace DSP_Mod_Settings.Integration
             {
                 Log.LogWarning("[ModSettings] id field clicked: " + option.Label);
 
-                UiFactory.PickItem(delegate (int picked)
+                float value;
+                int current = option.TryReadNumber(out value) ? (int)value : 0;
+
+                ItemListWindow.Open(parent, current, delegate (int picked)
                 {
                     option.TryWriteNumber(picked);
                     if (caption != null)

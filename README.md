@@ -9,9 +9,10 @@ right pane shows, for the selected mod:
   section, **editable in place** (checkbox, key/shortcut capture, game
   dropdown, slider + field, or text field depending on the declared type);
 - a numeric or string setting whose name contains `id`/`ids` (`ItemId`,
-  `Ids`, `item_id`, ...) renders as a button that opens the game's item
-  picker and stores the chosen `ItemProto.ID`; a plural name or an existing
-  comma-separated value appends the id to the list instead of replacing it.
+  `Ids`, `item_id`, ...) renders as a button that opens a modal item
+  selector (list of item names/IDs plus a direct ID field) and stores the
+  chosen `ItemProto.ID`; a plural name or an existing comma-separated value
+  appends the id to the list instead of replacing it.
 
 A fixed banner above the list states that changes are written to the `.cfg`
 immediately but need a **game restart** to take effect — most mods read their
