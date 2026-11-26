@@ -180,7 +180,9 @@ namespace DSP_Mod_Settings.Integration
 
                 for (int j = 0; j < options.Count; j++)
                 {
-                    y += TypedRows.Row(parent, options[j], y);
+                    // Row returns the absolute y it consumed; assign it, do not
+                    // add it, or the gap between rows grows with every row.
+                    y = TypedRows.Row(parent, options[j], y);
                 }
             }
 
