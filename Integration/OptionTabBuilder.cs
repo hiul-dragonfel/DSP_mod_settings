@@ -22,7 +22,7 @@ namespace DSP_Mod_Settings.Integration
     /// </summary>
     internal static class OptionTabBuilder
     {
-        private const float LeftWidth = 190f;
+        private const float LeftWidth = 290f;
         private const float Gutter = 18f;
         private const float Top = 8f;
         private const float NavRowHeight = 32f;
