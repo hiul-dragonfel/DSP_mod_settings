@@ -79,6 +79,11 @@
       <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- Key capture polls UnityEngine.Input, which lives in this module. -->
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
       <HintPath>$(DspGameDir)/DSPGAME_Data/Managed/UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>

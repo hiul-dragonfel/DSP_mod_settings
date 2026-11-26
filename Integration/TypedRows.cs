@@ -36,6 +36,13 @@ namespace DSP_Mod_Settings.Integration
                 case RegistrationRegistry.OptionKind.IntRange:
                 case RegistrationRegistry.OptionKind.FloatRange:
                     return RangedRow(parent, option, y);
+                case RegistrationRegistry.OptionKind.Text:
+                    return TextRow(parent, option, y);
+                case RegistrationRegistry.OptionKind.Selection:
+                    return SelectionRow(parent, option, y);
+                case RegistrationRegistry.OptionKind.Key:
+                case RegistrationRegistry.OptionKind.KeyCombination:
+                    return KeyRow(parent, option, y);
                 default:
                     return FallbackRow(parent, option, y);
             }
@@ -144,15 +151,161 @@ namespace DSP_Mod_Settings.Integration
         }
 
         /// <summary>
-        /// Placeholder for a kind this build does not render yet. Keeps a late
-        /// registration from crashing the page; Task 2 replaces it for the
-        /// remaining kinds.
+        /// Placeholder for a kind this build does not render. Keeps a late
+        /// registration from crashing the page.
         /// </summary>
         private static float FallbackRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
         {
             UiFactory.Label(parent, option.Label + " - " + option.Kind + " control is not available yet.",
                 16f, y + 4f, InstalledModsPage.PageWidth - 16f, 15, false, UiFactory.MutedColor);
             return InstalledModsPage.RowHeight;
+        }
+
+        /// <summary>Free-text field, written on end-edit.</summary>
+        private static float TextRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
+        {
+            UiFactory.Label(parent, option.Label, 16f, y + 4f,
+                InstalledModsPage.LabelWidth, 15, false, UiFactory.MutedColor);
+
+            string current;
+            if (!option.TryReadText(out current))
+            {
+                current = string.Empty;
+            }
+
+            InputField field = UiFactory.TextField(parent, "input", InstalledModsPage.ControlX, y + 3f,
+                InstalledModsPage.TextFieldWidth, 28f, current ?? string.Empty);
+
+            InputField captured = field;
+            field.onEndEdit.AddListener((UnityAction<string>)delegate (string text)
+            {
+                if (_syncing)
+                {
+                    return;
+                }
+
+                option.TryWriteText(text);
+
+                string normalised;
+                if (option.TryReadText(out normalised))
+                {
+                    ShowText(captured, normalised ?? string.Empty);
+                }
+            });
+
+            return y + InstalledModsPage.RowHeight;
+        }
+
+        /// <summary>
+        /// One button that cycles the supplied string array, like the legacy
+        /// CycleRow. Values are strings owned by the mod, not config entries.
+        /// </summary>
+        private static float SelectionRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
+        {
+            UiFactory.Label(parent, option.Label, 16f, y + 5f,
+                InstalledModsPage.LabelWidth, 15, false, UiFactory.MutedColor);
+
+            string[] choices = option.Options;
+            if (choices == null || choices.Length == 0)
+            {
+                UiFactory.Label(parent, "(no option registered)", InstalledModsPage.ControlX, y + 4f,
+                    InstalledModsPage.ControlWidth, 15, false, UiFactory.MutedColor);
+                return y + InstalledModsPage.RowHeight;
+            }
+
+            string current;
+            if (!option.TryReadText(out current))
+            {
+                current = null;
+            }
+
+            Button button = UiFactory.Button(parent, Display(current), InstalledModsPage.ControlX, y + 2f,
+                InstalledModsPage.ControlWidth, 26f, null);
+            if (button == null)
+            {
+                return y + InstalledModsPage.RowHeight;
+            }
+
+            Text caption = button.GetComponentInChildren<Text>();
+            button.onClick.AddListener((UnityAction)delegate
+            {
+                string value;
+                if (!option.TryReadText(out value))
+                {
+                    value = null;
+                }
+
+                int index = IndexOf(choices, value);
+                string next = choices[(index + 1) % choices.Length];
+
+                if (!option.TryWriteText(next))
+                {
+                    return;
+                }
+
+                string after;
+                if (!option.TryReadText(out after))
+                {
+                    after = next;
+                }
+
+                if (caption != null)
+                {
+                    caption.text = Display(after);
+                }
+            });
+
+            return y + InstalledModsPage.RowHeight;
+        }
+
+        /// <summary>
+        /// Key and keyCombination share one capture button. The polling
+        /// component lives on that button, so the page's destruction takes it
+        /// with it.
+        /// </summary>
+        private static float KeyRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
+        {
+            UiFactory.Label(parent, option.Label, 16f, y + 5f,
+                InstalledModsPage.LabelWidth, 15, false, UiFactory.MutedColor);
+
+            string current;
+            if (!option.TryReadText(out current))
+            {
+                current = null;
+            }
+
+            Button button = UiFactory.Button(parent, Display(current), InstalledModsPage.ControlX, y + 2f,
+                InstalledModsPage.ControlWidth, 26f, null);
+            if (button == null)
+            {
+                return y + InstalledModsPage.RowHeight;
+            }
+
+            Text caption = button.GetComponentInChildren<Text>();
+            KeyCaptureBehaviour capture = button.gameObject.AddComponent<KeyCaptureBehaviour>();
+            bool combination = option.Kind == RegistrationRegistry.OptionKind.KeyCombination;
+
+            button.onClick.AddListener((UnityAction)delegate { capture.Arm(option, combination, caption); });
+
+            return y + InstalledModsPage.RowHeight;
+        }
+
+        private static int IndexOf(string[] choices, string value)
+        {
+            for (int i = 0; i < choices.Length; i++)
+            {
+                if (string.Equals(choices[i], value, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static string Display(string value)
+        {
+            return string.IsNullOrEmpty(value) ? "\u2014" : value;
         }
 
         private static float ReadNumber(RegistrationRegistry.RegisteredOption option, float fallback)
@@ -196,6 +349,24 @@ namespace DSP_Mod_Settings.Integration
             try
             {
                 field.text = InstalledModsPage.FormatNumber(value);
+            }
+            finally
+            {
+                _syncing = false;
+            }
+        }
+
+        private static void ShowText(InputField field, string value)
+        {
+            if (field == null)
+            {
+                return;
+            }
+
+            _syncing = true;
+            try
+            {
+                field.text = value ?? string.Empty;
             }
             finally
             {
