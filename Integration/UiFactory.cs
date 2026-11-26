@@ -430,6 +430,10 @@ namespace DSP_Mod_Settings.Integration
         /// page. Every vanilla checkbox is one Image + Toggle + UIToggle, and
         /// UIToggle.LateUpdate swaps the Image between these two sprites; there
         /// is no child checkmark to copy.
+        ///
+        /// The page walk is the normal source. If it yields nothing (the page
+        /// can still be empty when the window opens), falls back to every
+        /// loaded UIToggle, which includes inactive objects and prefab assets.
         /// </summary>
         private static void AdoptToggleSprites(Transform[] roots)
         {
@@ -437,6 +441,8 @@ namespace DSP_Mod_Settings.Integration
             _toggleOffSprite = null;
             _toggleImageColor = null;
             _toggleImageType = Image.Type.Simple;
+
+            int found = 0;
 
             for (int i = 0; i < roots.Length; i++)
             {
@@ -446,31 +452,59 @@ namespace DSP_Mod_Settings.Integration
                 }
 
                 UIToggle[] samples = roots[i].GetComponentsInChildren<UIToggle>(true);
-                for (int j = 0; j < samples.Length; j++)
+                found += samples.Length;
+                if (TakeSprites(samples))
                 {
-                    UIToggle sample = samples[j];
-                    if (sample == null || sample.onSprite == null || sample.offSprite == null)
-                    {
-                        continue;
-                    }
-
-                    _toggleOnSprite = sample.onSprite;
-                    _toggleOffSprite = sample.offSprite;
-
-                    Image image = sample.image != null ? sample.image : sample.GetComponent<Image>();
-                    if (image != null)
-                    {
-                        _toggleImageType = image.type;
-                        _toggleImageColor = image.color;
-                    }
-                    else
-                    {
-                        _toggleImageColor = Color.white;
-                    }
-
+                    LogSprites(found);
                     return;
                 }
             }
+
+            UIToggle[] loaded = Resources.FindObjectsOfTypeAll<UIToggle>();
+            found += loaded.Length;
+            TakeSprites(loaded);
+            LogSprites(found);
+        }
+
+        private static bool TakeSprites(UIToggle[] samples)
+        {
+            for (int i = 0; i < samples.Length; i++)
+            {
+                UIToggle sample = samples[i];
+                if (sample == null || sample.onSprite == null || sample.offSprite == null)
+                {
+                    continue;
+                }
+
+                _toggleOnSprite = sample.onSprite;
+                _toggleOffSprite = sample.offSprite;
+
+                Image image = sample.image != null ? sample.image : sample.GetComponent<Image>();
+                if (image != null)
+                {
+                    _toggleImageType = image.type;
+                    // The sprites are white; only keep a tint that would still
+                    // be visible, never an alpha that hides the box.
+                    _toggleImageColor = image.color.a > 0.5f ? image.color : Color.white;
+                }
+                else
+                {
+                    _toggleImageColor = Color.white;
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void LogSprites(int found)
+        {
+            // Warning, not Info: the game's disk log only keeps Fatal/Error/
+            // Warning, so an Info line here would never be visible.
+            Log.LogWarning("[ModSettings] checkbox sprites: " + found + " UIToggle(s) seen, adopted="
+                + (_toggleOnSprite != null)
+                + (_toggleOnSprite != null ? " (" + _toggleOnSprite.name + " / " + _toggleOffSprite.name + ")" : string.Empty));
         }
 
         public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
