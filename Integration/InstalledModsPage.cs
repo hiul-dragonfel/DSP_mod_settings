@@ -255,15 +255,23 @@ namespace DSP_Mod_Settings.Integration
         /// <summary>
         /// A setting whose name is an id (ItemId, Ids, item_id...): a button
         /// showing the current item, opening the game's item picker on click.
-        /// Falls back to the raw value when it is not a known item.
+        /// A plural/string list appends the picked id instead of replacing the
+        /// existing comma-separated values.
         /// </summary>
         private static float IdRow(Transform parent, string key, ConfigEntryBase entry, float y)
         {
             UiFactory.Label(parent, key, 16f, y + 4f, LabelWidth, 15, false, UiFactory.MutedColor);
 
+            bool list = entry.SettingType == typeof(string)
+                && (UiFactory.IsPluralId(key) || ValueIsIdList(entry.BoxedValue));
+
             int id;
             string captionText;
-            if (UiFactory.TryGetItemId(entry.BoxedValue, out id))
+            if (list)
+            {
+                captionText = IdListCaption(entry.BoxedValue);
+            }
+            else if (UiFactory.TryGetItemId(entry.BoxedValue, out id))
             {
                 captionText = UiFactory.ItemName(id);
             }
@@ -283,17 +291,93 @@ namespace DSP_Mod_Settings.Integration
             {
                 UiFactory.PickItem(delegate (int picked)
                 {
-                    Write(entry, picked);
-
-                    int now;
-                    if (UiFactory.TryGetItemId(entry.BoxedValue, out now) && caption != null)
+                    if (list)
                     {
-                        caption.text = UiFactory.ItemName(now);
+                        Write(entry, AppendId(entry.BoxedValue, picked));
+                        if (caption != null)
+                        {
+                            caption.text = IdListCaption(entry.BoxedValue);
+                        }
+                    }
+                    else
+                    {
+                        Write(entry, picked);
+                        int now;
+                        if (UiFactory.TryGetItemId(entry.BoxedValue, out now) && caption != null)
+                        {
+                            caption.text = UiFactory.ItemName(now);
+                        }
                     }
                 });
             });
 
             return y + RowHeight;
+        }
+
+        private static bool ValueIsIdList(object value)
+        {
+            string text = value as string;
+            return !string.IsNullOrEmpty(text)
+                && (text.IndexOf(',') >= 0 || text.IndexOf(';') >= 0 || text.IndexOf('|') >= 0);
+        }
+
+        private static List<string> SplitIds(string text)
+        {
+            List<string> tokens = new List<string>();
+            if (string.IsNullOrEmpty(text))
+            {
+                return tokens;
+            }
+
+            string[] parts = text.Split(
+                new char[] { ',', ';', '|', ' ' },
+                StringSplitOptions.RemoveEmptyEntries);
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string token = parts[i].Trim();
+                if (token.Length > 0)
+                {
+                    tokens.Add(token);
+                }
+            }
+
+            return tokens;
+        }
+
+        private static string IdListCaption(object value)
+        {
+            string text = value as string;
+            if (string.IsNullOrEmpty(text))
+            {
+                return "Add item...";
+            }
+
+            string preview = text.Trim();
+            if (preview.Length > 32)
+            {
+                preview = preview.Substring(0, 32) + "...";
+            }
+
+            return SplitIds(text).Count + " id(s): " + preview;
+        }
+
+        private static string AppendId(object value, int picked)
+        {
+            string text = value as string;
+            List<string> tokens = SplitIds(text);
+            string wanted = picked.ToString(CultureInfo.InvariantCulture);
+
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                if (string.Equals(tokens[i], wanted, StringComparison.Ordinal))
+                {
+                    return text;
+                }
+            }
+
+            tokens.Add(wanted);
+            return string.Join(",", tokens.ToArray());
         }
 
         /// <summary>

@@ -756,6 +756,20 @@ namespace DSP_Mod_Settings.Integration
         /// </summary>
         internal static bool LooksLikeId(string name)
         {
+            bool plural;
+            return FindId(name, out plural);
+        }
+
+        /// <summary>True when the matching token is plural ("ids").</summary>
+        internal static bool IsPluralId(string name)
+        {
+            bool plural;
+            return FindId(name, out plural) && plural;
+        }
+
+        private static bool FindId(string name, out bool plural)
+        {
+            plural = false;
             if (string.IsNullOrEmpty(name))
             {
                 return false;
@@ -774,9 +788,14 @@ namespace DSP_Mod_Settings.Integration
                     continue;
                 }
 
-                if (i > start && IsIdToken(name, start, i))
+                if (i > start)
                 {
-                    return true;
+                    bool tokenPlural;
+                    if (IsIdToken(name, start, i, out tokenPlural))
+                    {
+                        plural = tokenPlural;
+                        return true;
+                    }
                 }
 
                 if (end)
@@ -790,8 +809,10 @@ namespace DSP_Mod_Settings.Integration
             return false;
         }
 
-        private static bool IsIdToken(string name, int start, int end)
+        private static bool IsIdToken(string name, int start, int end, out bool plural)
         {
+            plural = false;
+
             if (end - start < 2)
             {
                 return false;
@@ -805,6 +826,7 @@ namespace DSP_Mod_Settings.Integration
             int i = start + 2;
             if (i < end && char.ToLowerInvariant(name[i]) == 's')
             {
+                plural = true;
                 i++;
             }
 
