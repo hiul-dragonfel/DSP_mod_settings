@@ -921,15 +921,28 @@ namespace DSP_Mod_Settings.Integration
                     return;
                 }
 
-                if (!picker.inited)
-                {
-                    Log.LogWarning("[ModSettings] item picker: not initialised - load a game first");
-                    return;
-                }
-
                 if (!UIRoot.instance.uiGame.gameObject.activeInHierarchy)
                 {
                     Log.LogWarning("[ModSettings] item picker: in-game UI is not active - load a game first");
+                    return;
+                }
+
+                // The picker is not necessarily initialised when the options
+                // window is opened (e.g. right after a load). Initialise it in
+                // place; it is never reparented, so shutdown stays clean.
+                if (!picker.created)
+                {
+                    picker._Create();
+                }
+
+                if (!picker.inited)
+                {
+                    picker._Init(null);
+                }
+
+                if (!picker.inited)
+                {
+                    Log.LogWarning("[ModSettings] item picker: not initialised (GameMain.iconSet not ready?)");
                     return;
                 }
 
