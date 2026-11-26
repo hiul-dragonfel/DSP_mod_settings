@@ -1210,6 +1210,31 @@ namespace DSP_Mod_Settings.Integration
             return toggle;
         }
 
+        /// <summary>
+        /// A fully transparent button, used as a row hit area behind the icon,
+        /// label and checkbox of the item selector.
+        /// </summary>
+        public static Button InvisibleButton(
+            Transform parent, string name, float x, float y, float width, float height, UnityAction onClick)
+        {
+            RectTransform root = Rect(parent, name, x, y, width, height);
+
+            Image image = root.gameObject.AddComponent<Image>();
+            ApplySprite(image, new Color(1f, 1f, 1f, 0f));
+            image.raycastTarget = true;
+
+            Button button = root.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.transition = Selectable.Transition.None;
+
+            if (onClick != null)
+            {
+                button.onClick.AddListener(onClick);
+            }
+
+            return button;
+        }
+
         public static Button Button(Transform parent, string label, float x, float y, float width, float height, UnityAction onClick, bool active = false)
         {
             RectTransform root = Rect(parent, "button", x, y, width, height);
