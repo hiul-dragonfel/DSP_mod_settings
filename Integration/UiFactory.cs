@@ -27,7 +27,9 @@ namespace DSP_Mod_Settings.Integration
         private const float LabelWidth = 300f;
         private const float ControlWidth = 280f;
         private const float ControlHeight = 20f;
-        private const float CheckBoxSize = 20f;
+        // The vanilla CheckBox is a 40x40 Image whose sprite swaps between
+        // checkbox-off and checkbox-on; it has no child checkmark.
+        private const float CheckBoxSize = 40f;
         private const float HandleWidth = 40f;
         private const float InputGap = 12f;
         private const float InputWidth = 100f;
@@ -50,6 +52,15 @@ namespace DSP_Mod_Settings.Integration
         private static Color? _handleTint;
         private static Color? _toggleTint;
         private static Color? _checkTint;
+
+        // The game's own checkbox pair, read from a UIToggle on the cloned page:
+        // checkbox-off is a hollow 40x40 box, checkbox-on adds the check that
+        // breaks out of its top-right corner. When both are available the
+        // checkbox is drawn exactly like the game's, with one Image and no child.
+        private static Sprite _toggleOnSprite;
+        private static Sprite _toggleOffSprite;
+        private static Image.Type _toggleImageType = Image.Type.Simple;
+        private static Color? _toggleImageColor;
         private static Color? _labelTint;
         private static Color? _handleTextTint;
 
@@ -255,6 +266,8 @@ namespace DSP_Mod_Settings.Integration
                 Adopt(sampleToggle.graphic as Image, ref _checkTint);
             }
 
+            AdoptToggleSprites(roots);
+
             GameObject tabLine = FindObject("Top Windows/Option Window/tab-line", "Option Window/tab-line");
             if (!AdoptButtonStyle(FindWindow(page)))
             {
@@ -293,6 +306,7 @@ namespace DSP_Mod_Settings.Integration
                 + " handle=" + (_handleTint != null)
                 + " handleText=" + (_handleTextTint != null)
                 + " toggle=" + (_toggleTint != null)
+                + " toggleSprites=" + (_toggleOnSprite != null && _toggleOffSprite != null)
                 + " labelSize=" + FontSize
                 + " handleSize=" + HandleTextSize);
         }
@@ -409,6 +423,54 @@ namespace DSP_Mod_Settings.Integration
             }
 
             return _buttonTint != null;
+        }
+
+        /// <summary>
+        /// Reads the game's checkbox sprite pair from a UIToggle on the cloned
+        /// page. Every vanilla checkbox is one Image + Toggle + UIToggle, and
+        /// UIToggle.LateUpdate swaps the Image between these two sprites; there
+        /// is no child checkmark to copy.
+        /// </summary>
+        private static void AdoptToggleSprites(Transform[] roots)
+        {
+            _toggleOnSprite = null;
+            _toggleOffSprite = null;
+            _toggleImageColor = null;
+            _toggleImageType = Image.Type.Simple;
+
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] == null)
+                {
+                    continue;
+                }
+
+                UIToggle[] samples = roots[i].GetComponentsInChildren<UIToggle>(true);
+                for (int j = 0; j < samples.Length; j++)
+                {
+                    UIToggle sample = samples[j];
+                    if (sample == null || sample.onSprite == null || sample.offSprite == null)
+                    {
+                        continue;
+                    }
+
+                    _toggleOnSprite = sample.onSprite;
+                    _toggleOffSprite = sample.offSprite;
+
+                    Image image = sample.image != null ? sample.image : sample.GetComponent<Image>();
+                    if (image != null)
+                    {
+                        _toggleImageType = image.type;
+                        _toggleImageColor = image.color;
+                    }
+                    else
+                    {
+                        _toggleImageColor = Color.white;
+                    }
+
+                    return;
+                }
+            }
         }
 
         public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
@@ -627,42 +689,74 @@ namespace DSP_Mod_Settings.Integration
         }
 
         /// <summary>
-        /// A boolean row in the game's layout: label on the left, a 40x40 checkbox
-        /// at the control column.
+        /// A boolean row in the game's layout: label on the left, the 40x40
+        /// checkbox at the control column.
         /// </summary>
         public static Toggle ToggleRow(Transform parent, string label, float x, float y, float rowWidth, bool value, UnityAction<bool> onChanged)
         {
-            Label(parent, label, x, y, LabelWidth - 10f, FontSize);
-            return CheckBox(parent, x + LabelWidth, y + 10f, value, onChanged);
+            Label(parent, label, x, y + 7f, LabelWidth - 10f, FontSize);
+            return CheckBox(parent, x + LabelWidth, y, value, onChanged);
         }
 
         /// <summary>
         /// A bare checkbox at an absolute position, for rows whose label is drawn
         /// by the caller instead of by <see cref="ToggleRow"/>.
+        ///
+        /// Reproduces the vanilla CheckBox: one 40x40 Image whose sprite is
+        /// checkbox-off or checkbox-on. When the game's sprites could not be
+        /// adopted, falls back to a tinted box with a separate checkmark Image.
         /// </summary>
         public static Toggle CheckBox(Transform parent, float x, float y, bool value, UnityAction<bool> onChanged)
         {
             RectTransform root = Rect(parent, "CheckBox", x, y, CheckBoxSize, CheckBoxSize);
 
-            Image background = root.gameObject.AddComponent<Image>();
-            ApplySprite(background, ToggleColor);
-            background.raycastTarget = true;
-
-            RectTransform checkmark = Rect(root, "Checkmark", 0f, 0f, 0f, 0f);
-            checkmark.anchorMin = new Vector2(0.5f, 0.5f);
-            checkmark.anchorMax = new Vector2(0.5f, 0.5f);
-            checkmark.pivot = new Vector2(0.5f, 0.5f);
-            checkmark.anchoredPosition = Vector2.zero;
-            checkmark.sizeDelta = new Vector2(CheckBoxSize - 8f, CheckBoxSize - 8f);
-
-            Image check = checkmark.gameObject.AddComponent<Image>();
-            ApplySprite(check, CheckColor);
-            check.raycastTarget = false;
+            Image image = root.gameObject.AddComponent<Image>();
+            image.raycastTarget = true;
 
             Toggle toggle = root.gameObject.AddComponent<Toggle>();
-            toggle.targetGraphic = background;
-            toggle.graphic = check;
+            toggle.targetGraphic = image;
             toggle.transition = Selectable.Transition.None;
+
+            Sprite on = _toggleOnSprite;
+            Sprite off = _toggleOffSprite;
+
+            if (on != null && off != null)
+            {
+                image.sprite = value ? on : off;
+                image.type = _toggleImageType;
+                image.color = _toggleImageColor ?? Color.white;
+                image.preserveAspect = false;
+
+                // Unity's Toggle fades its graphic out when off, which would hide
+                // the off sprite. The vanilla checkbox leaves graphic null and
+                // swaps the sprite instead, so do the same.
+                toggle.graphic = null;
+
+                Image capturedImage = image;
+                toggle.onValueChanged.AddListener((UnityAction<bool>)delegate (bool isOn)
+                {
+                    capturedImage.sprite = isOn ? on : off;
+                });
+            }
+            else
+            {
+                // Transparent hit area; the visible box and check are children so
+                // the checkmark can be toggled independently.
+                ApplySprite(image, new Color(1f, 1f, 1f, 0f));
+
+                RectTransform box = Rect(root, "box", 8f, 8f, CheckBoxSize - 16f, CheckBoxSize - 16f);
+                Image background = box.gameObject.AddComponent<Image>();
+                ApplySprite(background, ToggleColor);
+                background.raycastTarget = false;
+
+                RectTransform checkmark = Rect(box, "Checkmark", 5f, 5f, CheckBoxSize - 26f, CheckBoxSize - 26f);
+                Image check = checkmark.gameObject.AddComponent<Image>();
+                ApplySprite(check, CheckColor);
+                check.raycastTarget = false;
+
+                toggle.graphic = check;
+            }
+
             toggle.isOn = value;
 
             if (onChanged != null)

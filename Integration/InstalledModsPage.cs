@@ -193,13 +193,14 @@ namespace DSP_Mod_Settings.Integration
 
         private static float BoolRow(Transform parent, string key, ConfigEntryBase entry, float y)
         {
-            UiFactory.Label(parent, key, 16f, y + 4f, LabelWidth, 15, false, UiFactory.MutedColor);
+            UiFactory.Label(parent, key, 16f, y + 7f, LabelWidth, 15, false, UiFactory.MutedColor);
 
-            UiFactory.CheckBox(parent, ControlX + 4f, y + 5f,
+            UiFactory.CheckBox(parent, ControlX, y,
                 entry.BoxedValue is bool && (bool)entry.BoxedValue,
                 delegate (bool value) { Write(entry, value); });
 
-            return y + RowHeight;
+            // The vanilla checkbox is 40x40, so a boolean row is 40 px tall.
+            return y + UiFactory.ToggleRowHeight;
         }
 
         /// <summary>Integer/number bounded by an AcceptableValueRange: slider + field.</summary>
