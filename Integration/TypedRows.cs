@@ -32,6 +32,12 @@ namespace DSP_Mod_Settings.Integration
             switch (option.Kind)
             {
                 case RegistrationRegistry.OptionKind.Int:
+                    if (UiFactory.LooksLikeId(option.Label))
+                    {
+                        return IdRow(parent, option, y);
+                    }
+
+                    return NumberRow(parent, option, y);
                 case RegistrationRegistry.OptionKind.Float:
                     return NumberRow(parent, option, y);
                 case RegistrationRegistry.OptionKind.IntRange:
@@ -49,9 +55,43 @@ namespace DSP_Mod_Settings.Integration
             }
         }
 
-        /// <summary>Plain numeric field, no declared range.</summary>
-        private static float NumberRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
+        /// <summary>
+        /// A registered integer whose label is an id: a button showing the
+        /// current item, opening the game's item picker on click.
+        /// </summary>
+        private static float IdRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
         {
+            UiFactory.Label(parent, option.Label, 16f, y + 4f,
+                InstalledModsPage.LabelWidth, 15, false, UiFactory.MutedColor);
+
+            float raw;
+            int id = option.TryReadNumber(out raw) ? (int)raw : 0;
+
+            Button button = UiFactory.Button(parent, UiFactory.ItemName(id),
+                InstalledModsPage.ControlX, y + 2f, InstalledModsPage.TextFieldWidth, 26f, null);
+            if (button == null)
+            {
+                return y + InstalledModsPage.RowHeight;
+            }
+
+            Text caption = button.GetComponentInChildren<Text>();
+            button.onClick.AddListener((UnityAction)delegate
+            {
+                UiFactory.PickItem(delegate (int picked)
+                {
+                    option.TryWriteNumber(picked);
+                    if (caption != null)
+                    {
+                        caption.text = UiFactory.ItemName(picked);
+                    }
+                });
+            });
+
+            return y + InstalledModsPage.RowHeight;
+        }
+
+        /// <summary>Plain numeric field, no declared range.</summary>
+        private static float NumberRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)        {
             UiFactory.Label(parent, option.Label, 16f, y + 4f,
                 InstalledModsPage.LabelWidth, 15, false, UiFactory.MutedColor);
 

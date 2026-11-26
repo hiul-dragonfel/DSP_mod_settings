@@ -7,7 +7,10 @@ right pane shows, for the selected mod:
 - name, GUID, version and assembly file;
 - every setting the mod registered in its BepInEx config file, grouped by
   section, **editable in place** (checkbox, key/shortcut capture, game
-  dropdown, slider + field, or text field depending on the declared type).
+  dropdown, slider + field, or text field depending on the declared type);
+- a numeric or string setting whose name contains `id`/`ids` (`ItemId`,
+  `Ids`, `item_id`, ...) renders as a button that opens the game's item
+  picker and stores the chosen `ItemProto.ID`.
 
 A fixed banner above the list states that changes are written to the `.cfg`
 immediately but need a **game restart** to take effect — most mods read their

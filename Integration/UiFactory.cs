@@ -746,6 +746,204 @@ namespace DSP_Mod_Settings.Integration
             return text;
         }
 
+        private static readonly Vector2 ItemPickerPosition = new Vector2(50f, 350f);
+        private static Transform _pickerOriginalParent;
+        private static int _pickerOriginalSibling = -1;
+
+        /// <summary>
+        /// True when the setting name is an id: "id", "ids", "ItemId",
+        /// "ItemIDs", "item_id", "id2"... but not "width" or "grid".
+        /// </summary>
+        internal static bool LooksLikeId(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
+            int start = 0;
+            for (int i = 0; i <= name.Length; i++)
+            {
+                bool end = i == name.Length;
+                bool separator = !end && !char.IsLetterOrDigit(name[i]);
+                bool camel = !end && i > start && char.IsUpper(name[i])
+                    && (char.IsLower(name[i - 1]) || char.IsDigit(name[i - 1]));
+
+                if (!end && !separator && !camel)
+                {
+                    continue;
+                }
+
+                if (i > start && IsIdToken(name, start, i))
+                {
+                    return true;
+                }
+
+                if (end)
+                {
+                    break;
+                }
+
+                start = separator ? i + 1 : i;
+            }
+
+            return false;
+        }
+
+        private static bool IsIdToken(string name, int start, int end)
+        {
+            if (end - start < 2)
+            {
+                return false;
+            }
+
+            if (char.ToLowerInvariant(name[start]) != 'i' || char.ToLowerInvariant(name[start + 1]) != 'd')
+            {
+                return false;
+            }
+
+            int i = start + 2;
+            if (i < end && char.ToLowerInvariant(name[i]) == 's')
+            {
+                i++;
+            }
+
+            while (i < end && char.IsDigit(name[i]))
+            {
+                i++;
+            }
+
+            return i == end;
+        }
+
+        internal static bool TryGetItemId(object value, out int id)
+        {
+            id = 0;
+            if (value == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                id = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        internal static string ItemName(int id)
+        {
+            if (id <= 0)
+            {
+                return "None";
+            }
+
+            try
+            {
+                if (LDB.items != null)
+                {
+                    ItemProto proto = LDB.items.Select(id);
+                    if (proto != null)
+                    {
+                        return proto.name + " (" + id.ToString(CultureInfo.InvariantCulture) + ")";
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // LDB is not ready: show the raw id.
+            }
+
+            return id.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Opens the game's item picker and reports the chosen ItemProto.ID.
+        /// The picker lives under "In Game", which the options window (under
+        /// "Top Windows") covers, so it is moved to Top Windows for the time it
+        /// is open and restored when it closes.
+        /// </summary>
+        internal static void PickItem(UnityAction<int> onPicked)
+        {
+            try
+            {
+                if (!UIItemPicker.isOpened)
+                {
+                    ReparentItemPicker();
+                }
+
+                UIItemPicker.Popup(ItemPickerPosition, delegate (ItemProto proto)
+                {
+                    RestoreItemPicker();
+                    if (proto != null && onPicked != null)
+                    {
+                        onPicked(proto.ID);
+                    }
+                });
+            }
+            catch (Exception e)
+            {
+                RestoreItemPicker();
+                Log.LogWarning("[ModSettings] could not open the item picker: " + e.Message);
+            }
+        }
+
+        private static void ReparentItemPicker()
+        {
+            if (_pickerOriginalParent != null)
+            {
+                return;
+            }
+
+            if (UIRoot.instance == null || UIRoot.instance.uiGame == null
+                || UIRoot.instance.uiGame.itemPicker == null)
+            {
+                return;
+            }
+
+            GameObject topWindows = GameObject.Find("Top Windows");
+            if (topWindows == null)
+            {
+                return;
+            }
+
+            Transform picker = UIRoot.instance.uiGame.itemPicker.transform;
+            _pickerOriginalParent = picker.parent;
+            _pickerOriginalSibling = picker.GetSiblingIndex();
+            picker.SetParent(topWindows.transform, true);
+            picker.SetAsLastSibling();
+        }
+
+        private static void RestoreItemPicker()
+        {
+            if (_pickerOriginalParent == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (UIRoot.instance != null && UIRoot.instance.uiGame != null
+                    && UIRoot.instance.uiGame.itemPicker != null)
+                {
+                    Transform picker = UIRoot.instance.uiGame.itemPicker.transform;
+                    picker.SetParent(_pickerOriginalParent, true);
+                    picker.SetSiblingIndex(_pickerOriginalSibling);
+                }
+            }
+            catch (Exception)
+            {
+                // The picker is being torn down with the UI; nothing to restore.
+            }
+
+            _pickerOriginalParent = null;
+            _pickerOriginalSibling = -1;
+        }
+
         public static RectTransform Panel(Transform parent, string name, float x, float y, float width, float height, bool background = false)
         {
             RectTransform rect = Rect(parent, name, x, y, width, height);

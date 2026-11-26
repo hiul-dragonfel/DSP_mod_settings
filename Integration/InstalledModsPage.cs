@@ -181,6 +181,11 @@ namespace DSP_Mod_Settings.Integration
                 return BoolRow(parent, key, entry, y);
             }
 
+            if ((IsNumeric(type) || type == typeof(string)) && UiFactory.LooksLikeId(key))
+            {
+                return IdRow(parent, key, entry, y);
+            }
+
             if (IsNumeric(type))
             {
                 float min;
@@ -245,6 +250,50 @@ namespace DSP_Mod_Settings.Integration
 
             // The vanilla checkbox is 40x40, so a boolean row is 40 px tall.
             return y + UiFactory.ToggleRowHeight;
+        }
+
+        /// <summary>
+        /// A setting whose name is an id (ItemId, Ids, item_id...): a button
+        /// showing the current item, opening the game's item picker on click.
+        /// Falls back to the raw value when it is not a known item.
+        /// </summary>
+        private static float IdRow(Transform parent, string key, ConfigEntryBase entry, float y)
+        {
+            UiFactory.Label(parent, key, 16f, y + 4f, LabelWidth, 15, false, UiFactory.MutedColor);
+
+            int id;
+            string captionText;
+            if (UiFactory.TryGetItemId(entry.BoxedValue, out id))
+            {
+                captionText = UiFactory.ItemName(id);
+            }
+            else
+            {
+                captionText = entry.BoxedValue == null ? "None" : entry.BoxedValue.ToString();
+            }
+
+            Button button = UiFactory.Button(parent, captionText, ControlX, y + 2f, TextFieldWidth, 26f, null);
+            if (button == null)
+            {
+                return y + RowHeight;
+            }
+
+            Text caption = button.GetComponentInChildren<Text>();
+            button.onClick.AddListener((UnityAction)delegate
+            {
+                UiFactory.PickItem(delegate (int picked)
+                {
+                    Write(entry, picked);
+
+                    int now;
+                    if (UiFactory.TryGetItemId(entry.BoxedValue, out now) && caption != null)
+                    {
+                        caption.text = UiFactory.ItemName(now);
+                    }
+                });
+            });
+
+            return y + RowHeight;
         }
 
         /// <summary>
