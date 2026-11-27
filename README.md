@@ -45,6 +45,11 @@ A mod can declare its own tabs, groups and typed options instead of relying on
 its config file. The registration API, build instructions and packaging notes
 live in `DEVELOPMENT.md` in the project repository.
 
+## AI disclosure
+
+Parts of the code and documentation in this mod were written with the help of AI
+coding assistants, and reviewed by the author before release.
+
 ## License
 
 MIT — see [LICENCE.md](LICENCE.md).
