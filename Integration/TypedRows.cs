@@ -22,6 +22,9 @@ namespace DSP_Mod_Settings.Integration
         // legacy page's flag: the GUID branch means the two never share a page.
         private static bool _syncing;
 
+        // Width of the trailing "requires restart" hint on a row.
+        private const float RestartHintWidth = 132f;
+
         internal static float Row(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
         {
             if (parent == null || option == null)
@@ -29,6 +32,30 @@ namespace DSP_Mod_Settings.Integration
                 return 0f;
             }
 
+            float height = BuildRow(parent, option, y);
+
+            if (option.RequiresRestart)
+            {
+                RestartHint(parent, y, height - y);
+            }
+
+            return height;
+        }
+
+        /// <summary>
+        /// Draws the right-hand hint for an option the consuming mod only reads
+        /// after a restart. Purely informational: the write already happened.
+        /// </summary>
+        private static void RestartHint(Transform parent, float y, float rowHeight)
+        {
+            float top = rowHeight > InstalledModsPage.RowHeight ? y + 12f : y + 7f;
+            UiFactory.Label(parent, "requires restart",
+                InstalledModsPage.PageWidth - RestartHintWidth, top,
+                RestartHintWidth, 13, false, UiFactory.MutedColor);
+        }
+
+        private static float BuildRow(Transform parent, RegistrationRegistry.RegisteredOption option, float y)
+        {
             switch (option.Kind)
             {
                 case RegistrationRegistry.OptionKind.Int:

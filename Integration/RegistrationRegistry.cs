@@ -37,6 +37,10 @@ namespace DSP_Mod_Settings.Integration
             public string Label;
             public int Sequence;
 
+            // Set by the API when changing this value needs a game restart.
+            // Rendering shows a hint on the row; nothing is enforced here.
+            public bool RequiresRestart;
+
             // Numeric kinds. Int kinds are wrapped so writing 3.6 stores 4.
             public Func<float> GetNumber;
             public Action<float> SetNumber;

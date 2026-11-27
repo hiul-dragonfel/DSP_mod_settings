@@ -90,6 +90,20 @@ chain above cannot throw inside another mod's plugin load.
 | `key` | `Key` | capture button | `string` | `UnityEngine.KeyCode` name |
 | `keyCombination` | `KeyCombination` | capture button | `string` | modifier prefix + `KeyCode` name |
 
+### Restart-only options
+
+Every option method has an overload taking a trailing `requiresRestart` flag:
+
+```csharp
+.Int("Speed", getSpeed, setSpeed, requiresRestart: true)
+.Selection("Mode", getMode, setMode, new[] { "Classic", "Fast" }, requiresRestart: true)
+```
+
+When it is true, the row shows a `requires restart` hint on the right. The value
+is still written immediately — the flag only marks settings that the consuming
+mod reads once at startup, so the hint tells the user a restart is needed for the
+change to take effect. It defaults to false.
+
 ### Stored string formats
 
 The consuming mod parses these; nothing else is written.

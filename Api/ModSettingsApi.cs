@@ -92,6 +92,11 @@ namespace DSP_Mod_Settings
     /// <summary>
     /// Fluent handle on a registered group. Every option method returns this so
     /// calls can be chained; a rejected call is a logged no-op.
+    ///
+    /// Each option method has an overload taking a trailing
+    /// <c>requiresRestart</c> flag. When true, the row shows a "requires restart"
+    /// hint: the value is written immediately, but the consuming mod only picks
+    /// it up after the game is restarted.
     /// </summary>
     public sealed class GroupHandle
     {
@@ -109,6 +114,11 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Int(string label, Func<int> get, Action<int> set)
         {
+            return Int(label, get, set, false);
+        }
+
+        public GroupHandle Int(string label, Func<int> get, Action<int> set, bool requiresRestart)
+        {
             if (!Valid(label, get != null, set != null, "Int"))
             {
                 return this;
@@ -117,7 +127,7 @@ namespace DSP_Mod_Settings
             Func<int> read = get;
             Action<int> write = set;
 
-            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Int, label);
+            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Int, label, requiresRestart);
             option.Whole = true;
             option.GetNumber = delegate { return read(); };
             option.SetNumber = delegate (float value) { write((int)Math.Round(value, MidpointRounding.AwayFromZero)); };
@@ -127,6 +137,11 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Float(string label, Func<float> get, Action<float> set)
         {
+            return Float(label, get, set, false);
+        }
+
+        public GroupHandle Float(string label, Func<float> get, Action<float> set, bool requiresRestart)
+        {
             if (!Valid(label, get != null, set != null, "Float"))
             {
                 return this;
@@ -135,7 +150,7 @@ namespace DSP_Mod_Settings
             Func<float> read = get;
             Action<float> write = set;
 
-            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Float, label);
+            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Float, label, requiresRestart);
             option.GetNumber = delegate { return read(); };
             option.SetNumber = delegate (float value) { write(value); };
             Store(option);
@@ -143,6 +158,11 @@ namespace DSP_Mod_Settings
         }
 
         public GroupHandle IntRange(string label, Func<int> get, Action<int> set, int min, int max)
+        {
+            return IntRange(label, get, set, min, max, false);
+        }
+
+        public GroupHandle IntRange(string label, Func<int> get, Action<int> set, int min, int max, bool requiresRestart)
         {
             if (!Valid(label, get != null, set != null, "IntRange"))
             {
@@ -154,7 +174,7 @@ namespace DSP_Mod_Settings
             Func<int> read = get;
             Action<int> write = set;
 
-            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.IntRange, label);
+            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.IntRange, label, requiresRestart);
             option.Whole = true;
             option.Min = min;
             option.Max = max;
@@ -165,6 +185,11 @@ namespace DSP_Mod_Settings
         }
 
         public GroupHandle FloatRange(string label, Func<float> get, Action<float> set, float min, float max)
+        {
+            return FloatRange(label, get, set, min, max, false);
+        }
+
+        public GroupHandle FloatRange(string label, Func<float> get, Action<float> set, float min, float max, bool requiresRestart)
         {
             if (!Valid(label, get != null, set != null, "FloatRange"))
             {
@@ -186,7 +211,7 @@ namespace DSP_Mod_Settings
             Func<float> read = get;
             Action<float> write = set;
 
-            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.FloatRange, label);
+            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.FloatRange, label, requiresRestart);
             option.Min = min;
             option.Max = max;
             option.GetNumber = delegate { return read(); };
@@ -197,6 +222,11 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Text(string label, Func<string> get, Action<string> set)
         {
+            return Text(label, get, set, false);
+        }
+
+        public GroupHandle Text(string label, Func<string> get, Action<string> set, bool requiresRestart)
+        {
             if (!Valid(label, get != null, set != null, "Text"))
             {
                 return this;
@@ -205,7 +235,7 @@ namespace DSP_Mod_Settings
             Func<string> read = get;
             Action<string> write = set;
 
-            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Text, label);
+            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Text, label, requiresRestart);
             option.GetText = delegate { return read(); };
             option.SetText = delegate (string value) { write(value); };
             Store(option);
@@ -213,6 +243,11 @@ namespace DSP_Mod_Settings
         }
 
         public GroupHandle Selection(string label, Func<string> get, Action<string> set, string[] options)
+        {
+            return Selection(label, get, set, options, false);
+        }
+
+        public GroupHandle Selection(string label, Func<string> get, Action<string> set, string[] options, bool requiresRestart)
         {
             if (!Valid(label, get != null, set != null, "Selection") || options == null)
             {
@@ -231,7 +266,7 @@ namespace DSP_Mod_Settings
             string[] copy = new string[options.Length];
             Array.Copy(options, copy, options.Length);
 
-            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Selection, label);
+            RegisteredOption option = NewOption(RegistrationRegistry.OptionKind.Selection, label, requiresRestart);
             option.Options = copy;
             option.GetText = delegate { return read(); };
             option.SetText = delegate (string value) { write(value); };
@@ -241,15 +276,25 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Key(string label, Func<string> get, Action<string> set)
         {
-            return TextLike(RegistrationRegistry.OptionKind.Key, label, get, set);
+            return Key(label, get, set, false);
+        }
+
+        public GroupHandle Key(string label, Func<string> get, Action<string> set, bool requiresRestart)
+        {
+            return TextLike(RegistrationRegistry.OptionKind.Key, label, get, set, requiresRestart);
         }
 
         public GroupHandle KeyCombination(string label, Func<string> get, Action<string> set)
         {
-            return TextLike(RegistrationRegistry.OptionKind.KeyCombination, label, get, set);
+            return KeyCombination(label, get, set, false);
         }
 
-        private GroupHandle TextLike(RegistrationRegistry.OptionKind kind, string label, Func<string> get, Action<string> set)
+        public GroupHandle KeyCombination(string label, Func<string> get, Action<string> set, bool requiresRestart)
+        {
+            return TextLike(RegistrationRegistry.OptionKind.KeyCombination, label, get, set, requiresRestart);
+        }
+
+        private GroupHandle TextLike(RegistrationRegistry.OptionKind kind, string label, Func<string> get, Action<string> set, bool requiresRestart)
         {
             if (!Valid(label, get != null, set != null, kind.ToString()))
             {
@@ -259,18 +304,19 @@ namespace DSP_Mod_Settings
             Func<string> read = get;
             Action<string> write = set;
 
-            RegisteredOption option = NewOption(kind, label);
+            RegisteredOption option = NewOption(kind, label, requiresRestart);
             option.GetText = delegate { return read(); };
             option.SetText = delegate (string value) { write(value); };
             Store(option);
             return this;
         }
 
-        private RegisteredOption NewOption(RegistrationRegistry.OptionKind kind, string label)
+        private RegisteredOption NewOption(RegistrationRegistry.OptionKind kind, string label, bool requiresRestart)
         {
             RegisteredOption option = new RegisteredOption();
             option.Kind = kind;
             option.Label = label;
+            option.RequiresRestart = requiresRestart;
             option.Min = float.NegativeInfinity;
             option.Max = float.PositiveInfinity;
             return option;
