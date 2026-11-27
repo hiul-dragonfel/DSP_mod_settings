@@ -47,4 +47,4 @@ live in `DEVELOPMENT.md` in the project repository.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENCE.md](LICENCE.md).
