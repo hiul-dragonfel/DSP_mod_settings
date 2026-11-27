@@ -1,65 +1,71 @@
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace DSP_Mod_Settings.Integration
 {
     /// <summary>
-    /// An InputField whose click handling works like the game's own fields.
+    /// A text field wired the way the game's own input fields are wired.
     ///
-    /// DSP's InputField does not use Unity's built-in text layout to turn a click
-    /// into a caret index: it reads the position back from the Text's own mesh
-    /// generator (Youthcat.TextGenerator). That generator is only repopulated on
-    /// demand when the text component was disabled first — the game's prefab
-    /// disables its input text while the field is unfocused and mirrors the value
-    /// into a separate label.
+    /// DSP's InputField does not measure a click with Unity's text layout: it
+    /// reads the caret index back from the Text's mesh generator, and it only
+    /// rebuilds that generator on demand when the text component is disabled.
+    /// The game's prefab relies on exactly that: its input Text is disabled while
+    /// the field is unfocused and the value is shown through a second label.
     ///
-    /// Our fields keep their Text enabled at all times, so the generator can be
-    /// empty when the click arrives. Every click then reports index 0: the caret
-    /// sits before the first character, and the first typed character lands
-    /// there. The same empty generator makes GenerateCaret bail out, which is why
-    /// no caret is drawn until the first keystroke rebuilds the text.
+    /// A field whose Text stays enabled never takes that branch, so the generator
+    /// is empty when the click arrives — GetCharacterIndexFromPosition returns 0
+    /// (caret before the first character, first keystroke inserted there) and
+    /// GenerateCaret bails out, which is why no caret is drawn until the text is
+    /// rebuilt by typing.
     ///
-    /// Repopulating before the base handler runs is the same call the game's own
-    /// branch makes; it leaves the caret index and the caret geometry correct.
+    /// Mirroring the value in an overlay label and toggling the input Text on
+    /// focus reproduces the prefab contract, so clicks, double-click word
+    /// selection and the caret behave like the game's own fields.
     /// </summary>
     internal sealed class ModInputField : InputField
     {
-        public override void OnPointerDown(PointerEventData eventData)
-        {
-            RefreshTextMetrics();
-            base.OnPointerDown(eventData);
-        }
-
-        public override void OnSelect(BaseEventData eventData)
-        {
-            RefreshTextMetrics();
-            base.OnSelect(eventData);
-        }
+        private Text _overlay;
 
         /// <summary>
-        /// Rebuilds the Text's mesh generator so the InputField can measure it.
-        /// Skipped when the text already uses Unity's legacy layout (the generator
-        /// is then unused) or when the rect has no size yet (before first layout).
+        /// The label that shows the value while the field is unfocused. It must be
+        /// laid out exactly like <see cref="InputField.textComponent"/> so the text
+        /// does not shift when focus changes.
         /// </summary>
-        private void RefreshTextMetrics()
+        public void AttachOverlay(Text overlay)
         {
-            Text label = textComponent;
+            _overlay = overlay;
+            Sync();
+        }
 
-            if (label == null || !label.enabled || !label.useMeshGenerator || label.minimalMeshGenerateMode)
+        private void Update()
+        {
+            Sync();
+        }
+
+        private void Sync()
+        {
+            if (_overlay == null)
             {
                 return;
             }
 
-            Vector2 size = label.rectTransform.rect.size;
+            bool focused = isFocused;
+            Text input = textComponent;
 
-            if (size.x <= 0f || size.y <= 0f)
+            if (!focused)
             {
-                return;
+                _overlay.text = text;
             }
 
-            UnityEngine.UI.Youthcat.TextGenerationSettings settings = label.GetMeshGenerationSettings(size);
-            label.meshGenerator.Populate(label.text, ref settings, 1f / label.pixelsPerUnit, null, null);
+            if (_overlay.enabled == focused)
+            {
+                _overlay.enabled = !focused;
+            }
+
+            if (input != null && input.enabled != focused)
+            {
+                input.enabled = focused;
+            }
         }
     }
 }

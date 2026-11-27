@@ -1001,13 +1001,41 @@ namespace DSP_Mod_Settings.Integration
             ApplySprite(background, new Color(0f, 0f, 0f, 0.43f));
             background.raycastTarget = true;
 
-            RectTransform textRect = Rect(root, "Text", 0f, 0f, 0f, 0f);
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.offsetMin = new Vector2(8f, 0f);
-            textRect.offsetMax = new Vector2(-8f, 0f);
+            Text text = FieldText(root, "Text");
+            Text overlay = FieldText(root, "Overlay");
 
-            Text text = textRect.gameObject.AddComponent<Text>();
+            ModInputField field = root.gameObject.AddComponent<ModInputField>();
+            field.textComponent = text;
+            field.contentType = InputField.ContentType.Standard;
+            field.lineType = InputField.LineType.SingleLine;
+            field.characterLimit = 0;
+            field.customCaretColor = true;
+            field.caretColor = TextColor;
+            field.text = value ?? string.Empty;
+            field.AttachOverlay(overlay);
+
+            if (onEndEdit != null)
+            {
+                field.onEndEdit.AddListener(onEndEdit);
+            }
+
+            return field;
+        }
+
+        /// <summary>
+        /// One of the two labels a field needs: the editable text, and the mirror
+        /// shown while it is unfocused. Both are laid out identically so the value
+        /// does not shift when focus changes.
+        /// </summary>
+        private static Text FieldText(Transform root, string name)
+        {
+            RectTransform rect = Rect(root, name, 0f, 0f, 0f, 0f);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(8f, 0f);
+            rect.offsetMax = new Vector2(-8f, 0f);
+
+            Text text = rect.gameObject.AddComponent<Text>();
             text.font = Font;
             text.fontSize = FontSize - 2;
             text.color = TextColor;
@@ -1017,21 +1045,7 @@ namespace DSP_Mod_Settings.Integration
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
 
-            InputField field = root.gameObject.AddComponent<ModInputField>();
-            field.textComponent = text;
-            field.contentType = InputField.ContentType.Standard;
-            field.lineType = InputField.LineType.SingleLine;
-            field.characterLimit = 0;
-            field.customCaretColor = true;
-            field.caretColor = TextColor;
-            field.text = value ?? string.Empty;
-
-            if (onEndEdit != null)
-            {
-                field.onEndEdit.AddListener(onEndEdit);
-            }
-
-            return field;
+            return text;
         }
 
         /// <summary>
