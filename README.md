@@ -44,3 +44,7 @@ the only dependency.
 A mod can declare its own tabs, groups and typed options instead of relying on
 its config file. The registration API, build instructions and packaging notes
 live in `DEVELOPMENT.md` in the project repository.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
