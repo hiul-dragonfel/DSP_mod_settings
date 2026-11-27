@@ -47,8 +47,10 @@ live in `DEVELOPMENT.md` in the project repository.
 
 ## AI disclosure
 
-Parts of the code and documentation in this mod were written with the help of AI
-coding assistants, and reviewed by the author before release.
+This mod was written with heavy use of AI coding assistants: most of its code and
+documentation was produced by them, working from the author's specifications and
+reviewed by the author before release. Expect AI-typical rough edges; bug reports
+are welcome.
 
 ## License
 
