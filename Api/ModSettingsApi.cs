@@ -96,7 +96,8 @@ namespace DSP_Mod_Settings
     /// Each option method has an overload taking a trailing
     /// <c>requiresRestart</c> flag. When true, the row shows a "requires restart"
     /// hint: the value is written immediately, but the consuming mod only picks
-    /// it up after the game is restarted.
+    /// it up after the game is restarted. It defaults to true — pass false for a
+    /// setting the mod applies live.
     /// </summary>
     public sealed class GroupHandle
     {
@@ -114,7 +115,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Int(string label, Func<int> get, Action<int> set)
         {
-            return Int(label, get, set, false);
+            return Int(label, get, set, true);
         }
 
         public GroupHandle Int(string label, Func<int> get, Action<int> set, bool requiresRestart)
@@ -137,7 +138,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Float(string label, Func<float> get, Action<float> set)
         {
-            return Float(label, get, set, false);
+            return Float(label, get, set, true);
         }
 
         public GroupHandle Float(string label, Func<float> get, Action<float> set, bool requiresRestart)
@@ -159,7 +160,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle IntRange(string label, Func<int> get, Action<int> set, int min, int max)
         {
-            return IntRange(label, get, set, min, max, false);
+            return IntRange(label, get, set, min, max, true);
         }
 
         public GroupHandle IntRange(string label, Func<int> get, Action<int> set, int min, int max, bool requiresRestart)
@@ -186,7 +187,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle FloatRange(string label, Func<float> get, Action<float> set, float min, float max)
         {
-            return FloatRange(label, get, set, min, max, false);
+            return FloatRange(label, get, set, min, max, true);
         }
 
         public GroupHandle FloatRange(string label, Func<float> get, Action<float> set, float min, float max, bool requiresRestart)
@@ -222,7 +223,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Text(string label, Func<string> get, Action<string> set)
         {
-            return Text(label, get, set, false);
+            return Text(label, get, set, true);
         }
 
         public GroupHandle Text(string label, Func<string> get, Action<string> set, bool requiresRestart)
@@ -244,7 +245,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Selection(string label, Func<string> get, Action<string> set, string[] options)
         {
-            return Selection(label, get, set, options, false);
+            return Selection(label, get, set, options, true);
         }
 
         public GroupHandle Selection(string label, Func<string> get, Action<string> set, string[] options, bool requiresRestart)
@@ -276,7 +277,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle Key(string label, Func<string> get, Action<string> set)
         {
-            return Key(label, get, set, false);
+            return Key(label, get, set, true);
         }
 
         public GroupHandle Key(string label, Func<string> get, Action<string> set, bool requiresRestart)
@@ -286,7 +287,7 @@ namespace DSP_Mod_Settings
 
         public GroupHandle KeyCombination(string label, Func<string> get, Action<string> set)
         {
-            return KeyCombination(label, get, set, false);
+            return KeyCombination(label, get, set, true);
         }
 
         public GroupHandle KeyCombination(string label, Func<string> get, Action<string> set, bool requiresRestart)

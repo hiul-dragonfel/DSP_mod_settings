@@ -102,7 +102,11 @@ Every option method has an overload taking a trailing `requiresRestart` flag:
 When it is true, the row shows a `requires restart` hint on the right. The value
 is still written immediately — the flag only marks settings that the consuming
 mod reads once at startup, so the hint tells the user a restart is needed for the
-change to take effect. It defaults to false.
+change to take effect.
+
+It **defaults to true**: most mods read their config once at startup, so every
+option is marked unless the mod says otherwise. Pass `requiresRestart: false`
+for a value the mod applies live (a reload button, a value read on every use).
 
 ### Stored string formats
 
