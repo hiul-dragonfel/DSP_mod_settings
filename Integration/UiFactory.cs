@@ -1017,7 +1017,7 @@ namespace DSP_Mod_Settings.Integration
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
 
-            InputField field = root.gameObject.AddComponent<InputField>();
+            InputField field = root.gameObject.AddComponent<ModInputField>();
             field.textComponent = text;
             field.contentType = InputField.ContentType.Standard;
             field.lineType = InputField.LineType.SingleLine;
