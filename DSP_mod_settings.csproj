@@ -102,8 +102,10 @@
   <!--
     Packaging : construit un zip installable par Gale / Thunderstore.
     Layout : manifest.json + icon.png + README.md à la racine, DLL sous plugins/.
-    Le déploiement direct dans le profil est opt-in (-p:DeployToProfile=true)
-    et ne doit pas être utilisé quand Gale gère le mod (hard links).
+    Le déploiement direct dans le profil est opt-in (-p:DeployToProfile=true).
+    Gale hard-linke les fichiers du profil vers son cache : la destination est
+    supprimée avant la copie, sinon écraser le lien réécrirait aussi le paquet
+    en cache.
   -->
   <Target Name="PostBuild" AfterTargets="Build" Condition="'$(Designing)' != 'true'">
     <RemoveDir Directories="$(PackageDir)" />
@@ -118,8 +120,13 @@
                   DestinationFile="$(ProjectDir)bin/$(ZipName)"
                   Overwrite="true" />
 
-    <MakeDir Directories="$(modPath)" Condition="'$(DeployToProfile)' == 'true' and Exists('$(DspBepInExDir)')" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(modPath)" Condition="'$(DeployToProfile)' == 'true' and Exists('$(modPath)')" />
+    <MakeDir Directories="$(DspPluginDir)"
+             Condition="'$(DeployToProfile)' == 'true' and Exists('$(DspBepInExDir)')" />
+    <Delete Files="$(DspPluginDir)/$(AssemblyName).dll"
+            Condition="'$(DeployToProfile)' == 'true'"
+            ContinueOnError="true" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(DspPluginDir)"
+          Condition="'$(DeployToProfile)' == 'true' and Exists('$(DspPluginDir)')" />
   </Target>
 
 </Project>

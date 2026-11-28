@@ -174,11 +174,11 @@ the UI. Install the package instead:
 Remove any hand-copied `BepInEx/plugins/DSP_mod_settings/` first: Gale creates
 hard links and does not override existing files.
 
-Do **not** copy the DLL into a Gale-managed profile (the old `PostBuild` did):
-Gale hard-links profile files to its cache, so overwriting the profile copy also
-overwrites the cached package. If you need the old hot-deploy loop for
-iteration, pass `-p:DeployToProfile=true` and reinstall through Gale
-afterwards.
+Gale hard-links profile files to its cache, so never overwrite the profile copy in
+place: that would rewrite the cached package too. `-p:DeployToProfile=true` copies
+the DLL into `BepInEx/plugins/<manifest name>/` after removing the destination
+first, which breaks the link instead of writing through it. The cache keeps the
+published package; the profile gets the build you just made, live on next launch.
 
 `manifest.json` must stay in sync with `ManifesteInfos.cs`: Gale and Thunderstore
 read the version from the manifest, the plugin attributes from the code.
