@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace DSP_Mod_Settings.Integration
@@ -40,6 +41,70 @@ namespace DSP_Mod_Settings.Integration
         private void Update()
         {
             Sync();
+        }
+
+        // TEMPORARY DIAGNOSTIC — remove once the caret placement is settled.
+        private int _diagnosticFrames;
+
+        public override void OnPointerDown(PointerEventData eventData)
+        {
+            base.OnPointerDown(eventData);
+
+            Text input = textComponent;
+
+            if (input == null || DSP_Mod_Settings_Plugin.Log == null)
+            {
+                return;
+            }
+
+            Vector2 local = Vector2.zero;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(input.rectTransform, eventData.pointerPressRaycast.screenPosition, eventData.pressEventCamera, out local);
+
+            DSP_Mod_Settings_Plugin.Log.LogInfo("[ModSettings] click local=" + local
+                + " caret=" + caretPosition
+                + " len=" + text.Length
+                + " useGen=" + input.useMeshGenerator
+                + " minimal=" + input.minimalMeshGenerateMode
+                + " lines=" + input.meshGenerator.lineInfoCount
+                + " chars=" + input.meshGenerator.charInfoCount
+                + " inputEnabled=" + input.enabled
+                + " rect=" + input.rectTransform.rect);
+
+            _diagnosticFrames = 3;
+        }
+
+        protected override void LateUpdate()
+        {
+            base.LateUpdate();
+
+            if (_diagnosticFrames <= 0)
+            {
+                return;
+            }
+
+            _diagnosticFrames--;
+
+            if (_diagnosticFrames > 0)
+            {
+                return;
+            }
+
+            Text input = textComponent;
+
+            if (input == null || DSP_Mod_Settings_Plugin.Log == null)
+            {
+                return;
+            }
+
+            Transform caret = transform.Find("Caret");
+
+            DSP_Mod_Settings_Plugin.Log.LogInfo("[ModSettings] focused=" + isFocused
+                + " caret=" + caretPosition
+                + " lines=" + input.meshGenerator.lineInfoCount
+                + " chars=" + input.meshGenerator.charInfoCount
+                + " inputEnabled=" + input.enabled
+                + " caretGo=" + (caret != null)
+                + " shown='" + input.text + "'");
         }
 
         private void Sync()
