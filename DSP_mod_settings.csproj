@@ -111,7 +111,9 @@
 
   <!--
     Packaging : construit un zip installable par Gale / Thunderstore.
-    Layout : manifest.json + icon.png + README.md à la racine, DLL sous plugins/.
+    Layout : manifest.json + icon.png + README.md + CHANGELOG.md à la racine,
+    DLL sous plugins/. Thunderstore affiche README et CHANGELOG depuis la racine
+    du zip ; Gale n'y lit que le manifest.
     Le déploiement direct dans le profil est opt-in (-p:DeployToProfile=true).
     Gale hard-linke les fichiers du profil vers son cache : la destination est
     supprimée avant la copie, sinon écraser le lien réécrirait aussi le paquet
@@ -121,7 +123,7 @@
     <RemoveDir Directories="$(PackageDir)" />
     <MakeDir Directories="$(PackagePluginDir)" />
 
-    <Copy SourceFiles="$(ProjectDir)manifest.json;$(ProjectDir)README.md;$(ProjectDir)icon.png"
+    <Copy SourceFiles="$(ProjectDir)manifest.json;$(ProjectDir)README.md;$(ProjectDir)CHANGELOG.md;$(ProjectDir)icon.png"
           DestinationFolder="$(PackageDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackagePluginDir)" />
 
