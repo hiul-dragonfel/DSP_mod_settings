@@ -104,8 +104,6 @@ namespace DSP_Mod_Settings.Integration
             Text caption = button.GetComponentInChildren<Text>();
             button.onClick.AddListener((UnityAction)delegate
             {
-                Log.LogWarning("[ModSettings] id field clicked: " + option.Label);
-
                 float value;
                 int current = option.TryReadNumber(out value) ? (int)value : 0;
 

@@ -1,5 +1,4 @@
 using DSP_Mod_Settings.Integration;
-using DSP_Mod_Settings.Utils;
 using HarmonyLib;
 using System;
 using System.Reflection;
@@ -185,13 +184,6 @@ namespace DSP_Mod_Settings.Patches
             // The page still holds the vanilla controls: take their sprites, tints
             // and font now, before clearing it.
             UiFactory.AdoptTheme(page);
-            UiProbe.Dump(page, "cloned page (vanilla rows)");
-
-            GameObject tabLineForProbe = FindObject(TabLinePath, TabLineFallbackPath);
-            if (tabLineForProbe != null)
-            {
-                UiProbe.Dump(tabLineForProbe.transform, "tab-line", 3);
-            }
 
             for (int i = page.childCount - 1; i >= 0; i--)
             {
@@ -236,11 +228,6 @@ namespace DSP_Mod_Settings.Patches
             // The window opens on whatever tab the game (or GalacticScale) selects,
             // so stay hidden until our own tab is picked.
             page.gameObject.SetActive(false);
-
-            Log.LogInfo("[ModSettings] options tab injected at index " + index
-                + " (active=" + page.gameObject.activeSelf
-                + " children=" + page.childCount
-                + " size=" + page.rect.width.ToString("0") + "x" + page.rect.height.ToString("0") + ")");
         }
 
         private static Transform FindTabLine()
@@ -351,8 +338,6 @@ namespace DSP_Mod_Settings.Patches
             {
                 return;
             }
-
-            Log.LogInfo("[ModSettings] options tab: select requested for index " + _tabIndex);
 
             try
             {

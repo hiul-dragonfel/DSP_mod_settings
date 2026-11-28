@@ -147,10 +147,7 @@ namespace DSP_Mod_Settings.Integration
             {
                 string value = _combination ? Combination(captured, ctrl, alt, shift) : captured.ToString();
 
-                if (_option.TryWriteText(value) && Log != null)
-                {
-                    Log.LogInfo("[ModSettings] captured '" + value + "' for " + _option.Label);
-                }
+                _option.TryWriteText(value);
             }
             else if (_sink != null)
             {

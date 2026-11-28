@@ -13,8 +13,8 @@ namespace DSP_Mod_Settings.Integration
     /// Builds the mod's controls from scratch, using the measurements and tints
     /// taken from the game's own settings page.
     ///
-    /// The geometry below is not invented: it is the hierarchy dumped by
-    /// <see cref="UiProbe"/> from the vanilla "Video" page, reproduced. In
+    /// The geometry below is not invented: it is the vanilla "Video" page's
+    /// hierarchy, reproduced. In
     /// particular the game's sliders carry no sprite at all — they are plain
     /// tinted rectangles — and the current value is a Text child of the handle,
     /// so it rides the thumb instead of sitting beside it.
@@ -309,21 +309,6 @@ namespace DSP_Mod_Settings.Integration
                     Adopt(window.GetComponent<Image>(), ref _panelTint);
                 }
             }
-
-            Log.LogInfo("[ModSettings] options theme: font=" + (_font != null)
-                + " bold=" + (_fontBold != null)
-                + " panel=" + (_panelTint != null)
-                + " button=" + (_buttonTint != null)
-                + " buttonSprite=" + (_buttonSprite != null ? _buttonSprite.name : "none")
-                + " buttonType=" + _buttonImageType
-                + " track=" + (_trackTint != null)
-                + " fill=" + (_fillTint != null)
-                + " handle=" + (_handleTint != null)
-                + " handleText=" + (_handleTextTint != null)
-                + " toggle=" + (_toggleTint != null)
-                + " toggleSprites=" + (_toggleOnSprite != null && _toggleOffSprite != null)
-                + " labelSize=" + FontSize
-                + " handleSize=" + HandleTextSize);
         }
 
         /// <summary>
@@ -457,8 +442,6 @@ namespace DSP_Mod_Settings.Integration
             _toggleImageColor = null;
             _toggleImageType = Image.Type.Simple;
 
-            int found = 0;
-
             for (int i = 0; i < roots.Length; i++)
             {
                 if (roots[i] == null)
@@ -466,19 +449,13 @@ namespace DSP_Mod_Settings.Integration
                     continue;
                 }
 
-                UIToggle[] samples = roots[i].GetComponentsInChildren<UIToggle>(true);
-                found += samples.Length;
-                if (TakeSprites(samples))
+                if (TakeSprites(roots[i].GetComponentsInChildren<UIToggle>(true)))
                 {
-                    LogSprites(found);
                     return;
                 }
             }
 
-            UIToggle[] loaded = Resources.FindObjectsOfTypeAll<UIToggle>();
-            found += loaded.Length;
-            TakeSprites(loaded);
-            LogSprites(found);
+            TakeSprites(Resources.FindObjectsOfTypeAll<UIToggle>());
         }
 
         private static bool TakeSprites(UIToggle[] samples)
@@ -511,15 +488,6 @@ namespace DSP_Mod_Settings.Integration
             }
 
             return false;
-        }
-
-        private static void LogSprites(int found)
-        {
-            // Warning, not Info: the game's disk log only keeps Fatal/Error/
-            // Warning, so an Info line here would never be visible.
-            Log.LogWarning("[ModSettings] checkbox sprites: " + found + " UIToggle(s) seen, adopted="
-                + (_toggleOnSprite != null)
-                + (_toggleOnSprite != null ? " (" + _toggleOnSprite.name + " / " + _toggleOffSprite.name + ")" : string.Empty));
         }
 
         /// <summary>
@@ -584,10 +552,6 @@ namespace DSP_Mod_Settings.Integration
                 }
 
                 _comboBoxTemplate = template;
-
-                string caption = sample.mainLabel != null ? sample.mainLabel.text : "?";
-                Log.LogWarning("[ModSettings] dropdown template: '" + caption
-                    + "' (topmost ComboBox) cloned");
             }
             catch (Exception e)
             {

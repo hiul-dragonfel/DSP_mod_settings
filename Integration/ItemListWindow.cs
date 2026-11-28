@@ -214,7 +214,6 @@ namespace DSP_Mod_Settings.Integration
         {
             _quitting = true;
             Close();
-            Log.LogWarning("[ModSettings] shutdown: item selector released");
         }
 
         private static void BuildCategories()

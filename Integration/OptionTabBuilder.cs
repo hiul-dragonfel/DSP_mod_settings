@@ -95,10 +95,6 @@ namespace DSP_Mod_Settings.Integration
                 y += NavRowHeight + NavRowGap;
             }
 
-            Log.LogInfo("[ModSettings] options tab: " + count
-                + " mod page(s), nav " + LeftWidth.ToString("0") + "px, scroll " + scrollWidth.ToString("0")
-                + "x" + (height - Top * 2f).ToString("0") + "px");
-
             if (count > 0)
             {
                 Select(ModOptionsRegistry.All[0]);
@@ -140,9 +136,6 @@ namespace DSP_Mod_Settings.Integration
             }
 
             _scrollContent.sizeDelta = new Vector2(0f, Math.Max(used + Padding * 2f, 100f));
-
-            Log.LogInfo("[ModSettings] options tab: page '" + mod.Name + "' used " + used.ToString("0")
-                + "px (scroll content " + _scrollContent.sizeDelta.y.ToString("0") + "px)");
         }
 
         private static void Highlight(ModOptionsRegistry.ModPage selected)
