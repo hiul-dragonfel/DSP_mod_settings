@@ -43,70 +43,6 @@ namespace DSP_Mod_Settings.Integration
             Sync();
         }
 
-        // TEMPORARY DIAGNOSTIC — remove once the caret placement is settled.
-        private int _diagnosticFrames;
-
-        public override void OnPointerDown(PointerEventData eventData)
-        {
-            base.OnPointerDown(eventData);
-
-            Text input = textComponent;
-
-            if (input == null || DSP_Mod_Settings_Plugin.Log == null)
-            {
-                return;
-            }
-
-            Vector2 local = Vector2.zero;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(input.rectTransform, eventData.pointerPressRaycast.screenPosition, eventData.pressEventCamera, out local);
-
-            DSP_Mod_Settings_Plugin.Log.LogInfo("[ModSettings] click local=" + local
-                + " caret=" + caretPosition
-                + " len=" + text.Length
-                + " useGen=" + input.useMeshGenerator
-                + " minimal=" + input.minimalMeshGenerateMode
-                + " lines=" + input.meshGenerator.lineInfoCount
-                + " chars=" + input.meshGenerator.charInfoCount
-                + " inputEnabled=" + input.enabled
-                + " rect=" + input.rectTransform.rect);
-
-            _diagnosticFrames = 3;
-        }
-
-        protected override void LateUpdate()
-        {
-            base.LateUpdate();
-
-            if (_diagnosticFrames <= 0)
-            {
-                return;
-            }
-
-            _diagnosticFrames--;
-
-            if (_diagnosticFrames > 0)
-            {
-                return;
-            }
-
-            Text input = textComponent;
-
-            if (input == null || DSP_Mod_Settings_Plugin.Log == null)
-            {
-                return;
-            }
-
-            Transform caret = transform.Find("Caret");
-
-            DSP_Mod_Settings_Plugin.Log.LogInfo("[ModSettings] focused=" + isFocused
-                + " caret=" + caretPosition
-                + " lines=" + input.meshGenerator.lineInfoCount
-                + " chars=" + input.meshGenerator.charInfoCount
-                + " inputEnabled=" + input.enabled
-                + " caretGo=" + (caret != null)
-                + " shown='" + input.text + "'");
-        }
-
         private void Sync()
         {
             if (_overlay == null)
@@ -131,6 +67,142 @@ namespace DSP_Mod_Settings.Integration
             {
                 input.enabled = focused;
             }
+        }
+
+        // ------------------------------------------------------------------
+        // TEMPORARY DIAGNOSTIC — remove once the caret is understood.
+        // Logs the whole click -> focus -> keystroke chain so one session is
+        // enough to see where the caret index or the caret geometry goes wrong.
+        // ------------------------------------------------------------------
+
+        private bool _wasFocused;
+        private int _settleFrames;
+
+        public override void OnPointerDown(PointerEventData eventData)
+        {
+            Vector2 local = LocalPoint(eventData);
+            Trace("down-before local=" + local + " index=" + IndexAt(local));
+
+            base.OnPointerDown(eventData);
+
+            Trace("down-after  local=" + local + " index=" + IndexAt(local));
+        }
+
+        public override void OnSelect(BaseEventData eventData)
+        {
+            base.OnSelect(eventData);
+            Trace("select");
+        }
+
+        public override void OnDeselect(BaseEventData eventData)
+        {
+            base.OnDeselect(eventData);
+            Trace("deselect");
+        }
+
+        public override void OnUpdateSelected(BaseEventData eventData)
+        {
+            if (!string.IsNullOrEmpty(Input.inputString))
+            {
+                Trace("key '" + Input.inputString + "'");
+            }
+
+            base.OnUpdateSelected(eventData);
+        }
+
+        protected override void LateUpdate()
+        {
+            base.LateUpdate();
+
+            if (isFocused != _wasFocused)
+            {
+                _wasFocused = isFocused;
+                Trace(isFocused ? "activated" : "deactivated");
+                _settleFrames = isFocused ? 3 : 0;
+                return;
+            }
+
+            if (_settleFrames <= 0)
+            {
+                return;
+            }
+
+            _settleFrames--;
+
+            if (_settleFrames == 0)
+            {
+                Trace("settled");
+            }
+        }
+
+        private Vector2 LocalPoint(PointerEventData eventData)
+        {
+            Text input = textComponent;
+
+            if (input == null)
+            {
+                return Vector2.zero;
+            }
+
+            Vector2 local = Vector2.zero;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                input.rectTransform,
+                eventData.pointerPressRaycast.screenPosition,
+                eventData.pressEventCamera,
+                out local);
+            return local;
+        }
+
+        private string IndexAt(Vector2 local)
+        {
+            if (textComponent == null)
+            {
+                return "?";
+            }
+
+            return GetCharacterIndexFromPosition(local).ToString();
+        }
+
+        private void Trace(string tag)
+        {
+            if (DSP_Mod_Settings_Plugin.Log == null)
+            {
+                return;
+            }
+
+            Text input = textComponent;
+            Transform caret = transform.Find("Caret");
+
+            string generator = "no-text";
+
+            if (input != null)
+            {
+                generator = input.useMeshGenerator
+                    ? "gen lines=" + input.meshGenerator.lineInfoCount + " chars=" + input.meshGenerator.charInfoCount
+                    : "legacy lines=" + input.cachedTextGenerator.lineCount;
+            }
+
+            DSP_Mod_Settings_Plugin.Log.LogInfo(
+                "[ModSettings] " + tag
+                + " | frame=" + Time.frameCount
+                + " focused=" + isFocused
+                + " selected=" + (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
+                + " caret=" + caretPosition
+                + " anchor=" + selectionAnchorPosition
+                + " focus=" + selectionFocusPosition
+                + " len=" + text.Length
+                + " shown='" + (input != null ? input.text : "?") + "'"
+                + " inputOn=" + (input != null && input.enabled)
+                + " useGen=" + (input != null && input.useMeshGenerator)
+                + " minimal=" + (input != null && input.minimalMeshGenerateMode)
+                + " " + generator
+                + " caretGo=" + (caret != null)
+                + " caretLive=" + (caret != null && caret.gameObject.activeInHierarchy)
+                + " caretPos=" + (caret != null ? caret.localPosition.ToString() : "-")
+                + " overlayOn=" + (_overlay != null && _overlay.enabled)
+                + " rect=" + (input != null ? input.rectTransform.rect.ToString() : "?")
+                + " ppu=" + (input != null ? input.pixelsPerUnit : 0f)
+                + " canvas=" + (input != null && input.canvas != null));
         }
     }
 }
