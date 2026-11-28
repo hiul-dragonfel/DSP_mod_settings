@@ -10,6 +10,16 @@
   </PropertyGroup>
 
   <!--
+    Release is the build that ships: the JIT optimizes the IL, and the PDB is
+    still produced so a stack trace from a user's log keeps its line numbers.
+    Debug stays the default for the hot-deploy loop.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <Optimize>true</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+  </PropertyGroup>
+
+  <!--
     Machine paths. Every property is overridable from the command line or a
     local props file, so no Windows-only absolute path is baked into the build.
 

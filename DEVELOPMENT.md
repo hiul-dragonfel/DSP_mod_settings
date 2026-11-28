@@ -141,6 +141,13 @@ dotnet build                                  # Windows defaults
 dotnet build -p:DspGameDir="/path/to/game"    # Linux / custom install
 ```
 
+Ship with the Release configuration, which turns JIT optimization on:
+
+```bash
+dotnet build -c Release                       # optimized, package in bin/
+dotnet build -c Release -p:DeployToProfile=true   # ...and into the game's plugins folder
+```
+
 The build writes a Thunderstore/Gale package to `bin/DSP_mod_settings.zip`:
 
 ```
